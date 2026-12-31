@@ -1,0 +1,195 @@
+import { start } from './emu.js';
+import { World } from './world.js';
+import { Renderer } from './render.js';
+import * as shelf from './save.js';
+import { controls } from './pad.js';
+const $ = id => document.getElementById(id), FPS = 59.7275, PAD = 10;
+
+// the little paper forest on the start screen
+$('wood').innerHTML = [[60, 230, 1.2], [130, 214, .9], [20, 262, 1.5], [470, 214, .95], [530, 236, 1.3], [585, 262, 1.6], [90, 290, 1.7], [505, 300, 1.7]].map(([x, y, s]) => `<g transform="translate(${x} ${y}) scale(${s})"><ellipse cx="6" cy="2" rx="28" ry="7" fill="#3f8a48"/><path d="M-6 0h12v-18h-12z" fill="#7a4a2a"/><path d="M0-86L30-14h-60z" fill="#2f7d46"/><path d="M0-86L30-14H4z" fill="#246539"/></g>`).join('');
+
+let emu, world, gl, audio, rom, id, keys = 0, want3d = true, speed = 1, muted = false, running = false, paused = false, shown = '', miss = 99, built = -1;
+const flat = $('flat').getContext('2d'), hud = $('hud').getContext('2d'), img = flat.createImageData(240, 160), hudImg = hud.createImageData(240, 160), hudBuf = new Uint32Array(hudImg.data.buffer);
+
+// a phone only lets sound start inside a press, so this is called right in it
+function wake() { if (!audio) try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch {} if (audio && audio.state !== 'running') audio.resume().catch(() => {}); }
+addEventListener('pointerup', () => { if (running && !paused) wake(); });
+async function boot(bytes, rec, saves) {
+  rom = bytes; id = shelf.tag(rom); $('msg').textContent = 'טוען…'; await new Promise(r => setTimeout(r, 30));
+  try {
+    wake();
+    const next = await start(rom, rec?.sav, audio ? audio.sampleRate : 48000), whole = !!rec?.state && !!next.setState(rec.state);
+    emu = next; world = new World(emu); built = -1; miss = 99; begin(rec, saves || await shelf.list(id));
+    if (!gl) try { gl = new Renderer($('gl')); } catch { want3d = false; $('t3').hidden = $('eyes').hidden = true; }
+    let v = view; try { v = localStorage.getItem('view') || v; } catch {} setView(v);
+    $('home').hidden = true; $('play').hidden = false; $('msg').textContent = ''; size();
+    if (!running) { running = true; last = performance.now(); requestAnimationFrame(tick); }
+    if (rec?.state && !whole) say('חזרת לשמירה האחרונה מתוך המשחק'); else if (whole && rec.at) say('ממשיכים מ' + when(rec.at));
+    shelf.put('rom', rom); navigator.storage?.persist?.().catch(() => {}); return true;
+  } catch (e) { console.error(e); $('msg').textContent = 'לא הצלחתי להפעיל את הקובץ. ודא שזה קובץ GBA תקין ולא ZIP או BPS.'; return false; }
+}
+// the newest place this game was left in, from this device or from the account; saves of the earlier version of this page still count
+async function goOn(bytes) {
+  const g = shelf.tag(bytes); $('msg').textContent = 'מחפש את השמירה שלך…'; const here = await shelf.list(g), l = await shelf.list(g, shelf.newest(here) ? 2500 : 9000); let rec = shelf.newest(l);
+  if (!rec) { const sav = await shelf.get('sav-' + g), state = await shelf.get('state-' + g); if (sav || state) rec = { sav, state, at: 0 }; }
+  return boot(bytes, rec, l);
+}
+$('rom').onchange = async e => { wake(); const f = e.target.files[0]; e.target.value = ''; if (!f) return; const b = new Uint8Array(await f.arrayBuffer());
+  if (b.length < 0x100000 || b[0xB2] !== 0x96) { $('msg').textContent = 'זה לא קובץ GBA. צריך את הקובץ שמסתיים ב-.gba, אחרי שהחלת את הפאץ\u05f3.'; return; } goOn(b); };
+// the start screen: where you stopped, and one press to be there again
+async function welcome() {
+  if (running) return; const r = await shelf.get('rom'), l = r && shelf.newest(await shelf.list(shelf.tag(r))), at = l || shelf.latest();
+  $('resume').hidden = !r; $('resume').onclick = () => { wake(); goOn(r); }; $('pick').classList.toggle('second', !!r); $('again').hidden = !!r || !at; $('last').hidden = !at; $('intro').hidden = !!at;
+  if (at) { $('lastpic').hidden = !at.pic; if (at.pic) $('lastpic').src = at.pic; $('lastat').textContent = when(at.at); }
+}
+welcome();
+
+// --- main loop ------------------------------------------------------------------
+let last = 0, acc = 0, playAt = 0;
+function tick(now) {
+  requestAnimationFrame(tick); const dt = Math.max(0, Math.min(100, now - last)); last = now; if (paused) return;
+  acc += dt * FPS / 1000 * speed; let n = Math.min(Math.floor(acc), 4 * speed); acc -= Math.floor(acc); if (!n) return;
+  for (; n > 0; n--) { emu.frame(steer(keys | brief)); brief = 0; sound(); }
+  paint();
+}
+// --- the arrows are relative to where the camera looks ----------------------------
+const WAY = [64, 16, 128, 32], Q = Math.PI / 2;                 // up, right, down, left on the pad = north, east, south, west
+let view = 'behind', eyes = false, way = 0, padWas = 0, tap = 0, held = 0, quiet = 999, menuOpen = false, lastCam = null, drift = [0, 0], heading = 0, walked = 0, dragged = 0;
+const turn = a => Math.atan2(Math.sin(a), Math.cos(a)), looks = () => ((Math.round(-(eyes ? gl.head + gl.lookYaw : gl.yaw) / Q) % 4) + 4) % 4;
+const face = w => { way = (w + 4) % 4; gl.head = -way * Q; };
+function steer(k) {
+  if (shown !== '3d') { padWas = k & 0xF0; return k; }
+  const pad = k & 0xF0, rest = k & ~0xF0; if (menuOpen) { padWas = pad; tap = 0; return k; }   // choices in a text box use the arrows as usual
+  const hit = pad & ~padWas, changed = pad !== padWas; padWas = pad; quiet = pad || tap ? 0 : quiet + 1; if (dragged > 0) dragged--;
+  if (!eyes) {
+    if (!pad) { walked = 0; return k; }
+    // a direction stays what it was when it was pressed, also while the camera swings round behind the character; a finger that turns the camera takes the walk along
+    if (changed || dragged && Math.abs(turn(-heading * Q - gl.yaw)) > .95) { heading = looks(); walked = 0; }
+    walked++; let out = 0; for (let d = 0; d < 4; d++) if (pad & WAY[d]) out |= WAY[(heading + d) % 4];
+    if (view === 'behind' && !dragged && moving && walked > 12) { const side = pad & 16 ? 1 : pad & 32 ? 3 : pad & 64 ? 0 : 2; if (side !== 2) { const gap = turn(-(heading + side) * Q - gl.yaw); gl.yaw = turn(gl.yaw + Math.sign(gap) * Math.min(Math.abs(gap), .012 + Math.abs(gap) * .045)); } }
+    return rest | out;
+  }
+  if (hit && gl.lookYaw) { const w = looks(); gl.lookYaw = turn(gl.head + gl.lookYaw + w * Q); face(w); gl.turn = gl.head; }   // walk where the eyes already look
+  const spin = d => { face(way + d); tap = 3; held = 0; gl.lookYaw = 0; }; if (pad && !dragged) gl.lookYaw *= .86;
+  if (hit & 32) spin(-1); else if (hit & 16) spin(1); else if (hit & 128) spin(2); else if (pad & 48 && ++held > 26) spin(pad & 32 ? -1 : 1);
+  if (tap > 0) { if (!moving) tap--; return rest | WAY[way]; }
+  return pad & 64 ? rest | WAY[way] : rest;
+}
+let moving = false;
+// when the story moves the character, look where it is going
+function follow() {
+  const c = world.cam; if (!c) return; if (!lastCam || lastCam.L !== c.L) { lastCam = { L: c.L, px: c.px, py: c.py }; drift = [0, 0]; quiet = 999; moving = false; return; }
+  const dx = c.px - lastCam.px, dy = c.py - lastCam.py; lastCam = { L: c.L, px: c.px, py: c.py }; moving = !!(dx || dy); if (!moving || Math.abs(dx) + Math.abs(dy) > 12) { drift = [0, 0]; return; }
+  drift = [drift[0] * .9 + dx, drift[1] * .9 + dy]; if (eyes && quiet > 24 && Math.abs(drift[0]) + Math.abs(drift[1]) > 6) face(Math.abs(drift[0]) > Math.abs(drift[1]) ? (drift[0] > 0 ? 1 : 3) : (drift[1] > 0 ? 2 : 0));
+}
+function sound() {
+  const n = emu.audio(4096); if (!audio || muted || speed > 1 || n < 32 || audio.state !== 'running') return;
+  const s = new Int16Array(emu.memory.buffer, emu.abufptr(), n * 2), b = audio.createBuffer(2, n, audio.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = s[i * 2 + c] / 32768; }
+  const q = audio.createBufferSource(); q.buffer = b; q.connect(audio.destination); if (playAt < audio.currentTime + .01 || playAt > audio.currentTime + .3) playAt = audio.currentTime + .06; q.start(playAt); playAt += n / audio.sampleRate;
+}
+export function paint() {
+  let mode = '2d', sp;
+  if (want3d && gl) {
+    if (world.track()) { miss = 0; follow(); if (built !== world.version) { gl.setWorld(world.mesh()); built = world.version; } } else miss++;
+    if (miss < 9 && world.cam && built === world.version && world.map) { sp = world.sprites(); const n = world.hud(hudBuf, sp.hud); menuOpen = n > 40 && world.menuCells > 12; if (n < 420 && gl.quads > 12) mode = '3d'; }
+  }
+  if (mode !== shown) { shown = mode; $('gl').hidden = $('hud').hidden = mode !== '3d'; $('flat').hidden = mode === '3d'; if (mode === '3d') size(); }
+  if (mode === '3d') { if (!miss) gl.draw(world, sp.stand, PAD); hud.putImageData(hudImg, 0, 0); }
+  else { const s = new Uint8Array(emu.memory.buffer, emu.fbptr(), 153600), d = img.data; d.set(s); for (let i = 3; i < 153600; i += 4) d[i] = 255; flat.putImageData(img, 0, 0); }
+}
+function size() { const v = $('view'), r = Math.min(3, devicePixelRatio || 1), c = $('gl'), w = Math.round(v.clientWidth * r), h = Math.round(v.clientHeight * r); if (w && h && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; } }
+addEventListener('resize', size);
+
+// --- saving ---------------------------------------------------------------------
+// the whole machine is saved by itself all the time: every few seconds on the device, every half minute (and whenever you leave) in the account
+const when = t => { const d = new Date(t), n = new Date(), two = v => String(v).padStart(2, '0'), day = new Date(n); day.setDate(n.getDate() - 1); return (d.toDateString() === n.toDateString() ? 'היום' : d.toDateString() === day.toDateString() ? 'אתמול' : d.getDate() + '.' + (d.getMonth() + 1)) + ' בשעה ' + two(d.getHours()) + ':' + two(d.getMinutes()); };
+const ses = { slot: 'auto0', base: 0, asked: true, moved: false, fresh: false, here: 0, there: 0, sram: null, writing: false };
+function begin(rec, saves) { Object.assign(ses, { slot: shelf.spare(saves), base: rec?.at || 0, asked: shelf.cloud.state !== 'wait', moved: false, fresh: false, here: performance.now(), there: performance.now(), sram: emu.getSave(), writing: false }); }
+const small = document.createElement('canvas'); small.width = 120; small.height = 80;
+function picture() { try { const c = document.createElement('canvas'), g = c.getContext('2d'), im = new ImageData(240, 160); c.width = 240; c.height = 160; im.data.set(new Uint8Array(emu.memory.buffer, emu.fbptr(), 153600)); for (let i = 3; i < 153600; i += 4) im.data[i] = 255; g.putImageData(im, 0, 0); small.getContext('2d').drawImage(c, 0, 0, 120, 80); return small.toDataURL('image/jpeg', .72); } catch { return ''; } }
+const record = slot => ({ game: id, slot, at: Date.now(), pic: picture(), sav: emu.getSave(), state: emu.getState() });
+// force = also when no button was pressed since the last save
+async function keep(account, force) {
+  if (!emu || !(force || ses.moved || account && ses.fresh)) return null; const now = performance.now(), rec = record(ses.slot);
+  ses.moved = false; ses.here = now; ses.fresh = !account; if (account) ses.there = now; const ok = await shelf.save(rec, account); ses.kept = ok; status(); return ok;
+}
+setInterval(() => {
+  if (!running || paused) return; const now = performance.now(), s = emu.getSave();
+  if (!shelf.same(s, ses.sram)) { ses.sram = s; ses.writing = true; }                         // the game itself is writing its save
+  else if (ses.writing) { ses.writing = false; keep(true, true).then(ok => say(saved(ok))); }
+  else if (now - ses.there > 30000) keep(true); else if (now - ses.here > 4000) keep(false);
+}, 1000);
+const saved = ok => ok || shelf.cloud.state === 'on' ? 'נשמר' : shelf.cloud.state === 'wait' ? 'שומר…' : 'השמירה נכשלה. כדאי להוריד קובץ שמירה מהתפריט.';
+let hush; function say(t, act) { const b = $('say'); clearTimeout(hush); b.textContent = t; b.hidden = false; b.disabled = !act; b.onclick = act || null; hush = setTimeout(() => b.hidden = true, act ? 20000 : 2200); }
+function status() {
+  const c = shelf.cloud, acc = c.state === 'on' && !c.failed, last = Math.max(ses.base, acc && c.last || 0);
+  $('where').textContent = acc ? 'המשחק נשמר לבד כל הזמן, במכשיר הזה וגם בחשבון Claude שלך.' + (c.last ? ' נשמר לאחרונה ' + when(last) + '.' : '')
+    : ses.kept === false ? 'הדפדפן הזה לא מאפשר לשמור. כדאי להוריד קובץ שמירה לפני שסוגרים.' : c.state === 'wait' ? 'המשחק נשמר לבד במכשיר הזה. עוד מתחבר לשמירה בחשבון.' : 'המשחק נשמר לבד במכשיר הזה בלבד. כדאי להוריד קובץ שמירה מדי פעם.';
+}
+shelf.cloud.change = () => {
+  const c = shelf.cloud; if (!running) { welcome(); return; } status(); if (ses.asked || c.state === 'wait') return; ses.asked = true;
+  // the account answered late and knows a newer place than the one we started from: keep it, and offer to go there
+  const d = ['auto0', 'auto1'].map(s => c.docs.get(id + '-' + s)).filter(Boolean).sort((a, b) => b.at - a.at)[0]; if (!d || d.at <= ses.base) return;
+  if (d.slot === ses.slot) { c.dirty.delete(id + '-' + ses.slot); ses.slot = ses.slot === 'auto0' ? 'auto1' : 'auto0'; ses.fresh = true; }
+  say('יש שמירה חדשה יותר, מ' + when(d.at) + '. לחץ כדי לעבור אליה', async () => { $('say').hidden = true; const rec = await shelf.unpack(d); if (rec) await go(rec); });
+};
+async function go(rec) { await keep(true); if (await boot(rom, rec)) closeMenu(); }
+addEventListener('pagehide', () => keep(true)); document.addEventListener('visibilitychange', () => { if (document.hidden) { pad.clear(); keep(true); paused = true; } else { paused = !$('sheet').hidden; audio?.resume(); } });
+
+// --- controls -------------------------------------------------------------------
+let brief = 0;                                                   // a tap shorter than one picture still counts
+const pad = controls($('pad'), (k, hit) => { keys = k; brief |= hit; if (hit) { ses.moved = true; audio?.resume(); } }, () => running && !paused);
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => fingers.delete(e.pointerId));
+const fingers = new Map(); let gap = 0; const closer = f => { if (gl.chase) gl.near = Math.min(1.9, Math.max(.5, gl.near * f)); else gl.zoom = Math.min(1.7, Math.max(.6, gl.zoom * f)); };
+$('view').addEventListener('pointerdown', e => { if (!e.target.closest('#tools')) fingers.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
+$('view').addEventListener('pointermove', e => { const p = fingers.get(e.pointerId); if (!p || !gl) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (fingers.size > 1) { const [a, b] = [...fingers.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) closer(g / gap); gap = g; }
+  else { dragged = 20; if (eyes) { gl.lookYaw = turn(gl.lookYaw + dx * .006); gl.lookPitch = Math.min(.9, Math.max(-.8, gl.lookPitch + dy * .004)); }
+    else { gl.yaw = turn(gl.yaw - dx * .0075); if (gl.chase) gl.low = Math.min(1.2, Math.max(.08, gl.low + dy * .005)); else gl.pitch = Math.min(1.45, Math.max(.22, gl.pitch + dy * .005)); } } });
+$('view').addEventListener('wheel', e => { if (gl) closer(1 - e.deltaY * .001); }, { passive: true });
+document.addEventListener('gesturestart', e => e.preventDefault()); $('play').addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+$('t3').onclick = () => { want3d = !want3d; $('t3').setAttribute('aria-pressed', want3d); miss = 99; };
+// three ways to look: from behind the character, through its eyes, and from above
+const VIEWS = { behind: 'מאחור', eyes: 'עיניים', above: 'מלמעלה' };
+const setView = v => { view = VIEWS[v] ? v : 'behind'; const old = gl && looks(); eyes = view === 'eyes' && !!gl;
+  if (gl) { gl.eyes = eyes; gl.chase = view === 'behind'; gl.gy = undefined; gl.lookYaw = gl.lookPitch = 0; if (eyes) { face(old); gl.turn = gl.head; tap = 3; } else gl.yaw = turn(-old * Q); }
+  $('eyes').textContent = VIEWS[view]; try { localStorage.setItem('view', view); } catch {} };
+$('eyes').onclick = () => { if (!want3d) { $('t3').click(); return; } const l = Object.keys(VIEWS); setView(l[(l.indexOf(view) + 1) % 3]); };
+$('fast').onclick = () => { speed = speed === 1 ? 3 : 1; $('fast').setAttribute('aria-pressed', speed > 1); };
+$('keep').onclick = async () => { pad.clear(); say('שומר…'); say(saved(await keep(true, true))); };
+const SLOT = { slot1: 'מקום 1', slot2: 'מקום 2', slot3: 'מקום 3' };
+async function slots() {
+  const l = await shelf.list(id), box = $('slots'); box.textContent = '';
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x) e.textContent = x; return e; };
+  const other = ses.slot === 'auto0' ? l.auto1 : l.auto0, rows = [...Object.keys(SLOT).map(s => [s, SLOT[s], l[s]])]; if (other) rows.push([null, 'לפני כן', other]);
+  for (const [slot, name, rec] of rows) {
+    const card = el('div', 'slot'), pic = el(rec?.pic ? 'img' : 'div', 'pic'); if (rec?.pic) { pic.src = rec.pic; pic.alt = ''; } const words = el('div', 'words'); words.append(el('b', '', name), el('span', '', rec ? when(rec.at) : 'ריק')); card.append(pic, words);
+    if (slot) { const b = el('button', '', 'שמירה'); b.onclick = async () => { if (rec && !b.sure) { b.sure = true; b.textContent = 'להחליף?'; return; } const ok = await shelf.save(record(slot), true); $('note').textContent = ok || shelf.cloud.state === 'on' ? 'נשמר ב' + name + '.' : saved(false); slots(); }; card.append(b); }
+    if (rec) { const b = el('button', 'load', 'טעינה'); b.onclick = () => go(rec); card.append(b); }
+    box.append(card);
+  }
+}
+const closeMenu = () => { $('sheet').hidden = true; paused = false; last = performance.now(); };
+$('menu').onclick = () => { pad.clear(); paused = true; $('note').textContent = ''; $('sheet').hidden = false; $('sheet').firstElementChild.scrollTop = 0; $('close').focus({ preventScroll: true }); status(); keep(true); slots(); };
+$('close').onclick = closeMenu;
+const sizes = $('sizes').querySelectorAll('button'), setSize = v => { document.documentElement.style.setProperty('--s', v); sizes.forEach(b => b.setAttribute('aria-pressed', b.value === v)); try { localStorage.setItem('pad', v); } catch {} size(); };
+sizes.forEach(b => b.onclick = () => setSize(b.value)); { let v; try { v = localStorage.getItem('pad'); } catch {} setSize([...sizes].some(b => b.value === v) ? v : '1'); }
+$('cam').onclick = () => { if (gl) { gl.yaw = 0; gl.pitch = .86; gl.zoom = gl.near = 1; gl.low = .6; gl.lookYaw = gl.lookPitch = 0; } $('close').click(); };
+$('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? 'הפעלת צליל' : 'השתקת צליל'; };
+$('reset').onclick = async () => { const b = $('reset'); if (!b.sure) { b.sure = true; b.textContent = 'להתחיל מהמסך הראשון? לחץ שוב'; setTimeout(() => { b.sure = false; b.textContent = 'הפעלת המשחק מחדש'; }, 5000); return; } go({ sav: emu.getSave(), at: Date.now() }); };
+$('load').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return; const b = new Uint8Array(await f.arrayBuffer()); let rec = null;
+  if (b[0] === 123) try { rec = await shelf.unpack(JSON.parse(new TextDecoder().decode(b))); } catch {}
+  if (rec && rec.game !== id) { $('note').textContent = 'קובץ השמירה הזה שייך למשחק אחר.'; return; }
+  if (!rec && b[0] !== 123 && b.length >= 0x8000 && b.length <= 0x20100) rec = { sav: b, at: Date.now() };
+  if (!rec) { $('note').textContent = 'זה לא נראה כמו קובץ שמירה.'; return; } await go(rec); keep(true, true);
+};
+let dl; window.claude?.use?.('downloads').then(d => dl = d);
+$('out').onclick = async () => {
+  const d = new Date(), name = `gameboy-3d-save-${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}.json`, data = new Blob([JSON.stringify(await shelf.pack(record('auto0')))], { type: 'application/json' });
+  if (!window.claude) { const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); $('note').textContent = 'הקובץ ירד.'; return; }
+  if (!dl) { $('note').textContent = 'הורדת קבצים לא זמינה בתצוגה הזו.'; return; }
+  try { await dl.save({ filename: name, data }); $('note').textContent = 'קובץ השמירה מוכן.'; } catch (e) { $('note').textContent = e?.code === 'declined' ? 'ההורדה בוטלה.' : 'הקובץ לא נשמר.'; }
+};
+window.__t = { shelf, ses, keep, pad, get emu() { return emu; }, get world() { return world; }, get gl() { return gl; }, get shown() { return shown; }, get way() { return way; }, setEyes: v => setView(v ? 'eyes' : 'above'), setView, press(k) { keys = k; }, step(n = 1) { for (; n > 0; n--) emu.frame(steer(keys)); paint(); }, face: w => { face(w); gl.turn = gl.head; }, pause(v) { paused = v; }, paint };

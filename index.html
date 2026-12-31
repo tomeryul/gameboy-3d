@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<title>משחק GBA בתלת-ממד</title>
+<meta name="claude:search" content="A Game Boy Advance player that redraws a FireRed-based game's overworld as a 3D pop-up diorama. The player picks a game file from their own device, walks around with on-screen buttons, and turns the camera by dragging. Battles and menus stay in 2D. Hebrew interface, coral-red handheld look.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Secular+One&family=Assistant:wght@400;600;700&display=swap">
+<style>
+:root{--shell:#d9472f;--deep:#a62f1c;--ink:#2a1210;--paper:#fff4e2;--sun:#ffc83d}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overscroll-behavior:none}
+body{background:var(--shell);color:var(--paper);color-scheme:light;font:17px/1.5 Assistant,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+h1,h2{font-family:"Secular One",Assistant,sans-serif;font-weight:400;line-height:1.05;margin:0}
+button,.pick{font:600 17px Assistant,system-ui,sans-serif;border:0;border-radius:12px;min-height:48px;padding:10px 18px;background:var(--paper);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:focus-visible,.pick:focus-within{outline:3px solid var(--sun);outline-offset:2px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#home{height:100%;overflow:auto;display:flex;flex-direction:column;align-items:center;user-select:text}
+#home svg{width:100%;height:44vh;min-height:230px;flex:none;display:block;background:#8fd6ee}
+#home .in{width:100%;max-width:560px;padding:26px 22px 34px;display:grid;gap:14px}
+#home h1{font-size:clamp(34px,9vw,50px)}
+#home p{margin:0}
+#home .pick,#resume{background:var(--sun);color:var(--ink);font-size:19px;min-height:58px}#home .pick.second{background:none;color:var(--paper);border:2px solid #fff4e288}
+#last{display:flex;gap:14px;align-items:center}#last img{width:108px;aspect-ratio:3/2;border-radius:8px;border:3px solid var(--ink);image-rendering:pixelated}#last b,#last span{display:block}
+#msg{min-height:1.5em;font-weight:700}
+#home small{font-size:14px;line-height:1.5}#home a{color:inherit}
+</style>
+<main id="home">
+<svg viewBox="0 0 600 330" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path d="M0 330V215l600-22v137z" fill="#63b867"/><path d="M0 330l250-120h110l240 120z" fill="#e9d9a0"/><g id="wood"></g>
+<path d="M215 226l0-66 88 18v66z" fill="#fff4e2"/><path d="M303 244v-66l70-22v64z" fill="#e2cfae"/><path d="M200 164l62-52 118 38-70 34z" fill="#d9472f"/><path d="M262 112l118 38 6-4-116-40z" fill="#a62f1c"/><path d="M247 235v-40l24 5v40z" fill="#7a4a2a"/><path d="M318 200l22-7v22l-22 7z" fill="#5fb0dc"/>
+<g transform="translate(408 212)"><ellipse cx="0" cy="62" rx="22" ry="6" fill="#3f8a48"/><path d="M-13 58h10V36h6v22h10V30h-26z" fill="#2a4a8c"/><path d="M-17 8h34v26h-34z" fill="#ffc83d"/><path d="M-15-18h30v26h-30z" fill="#f3c79d"/><path d="M-17-20h34v-12h-34zM17-20h10v-5h-10z" fill="#2a1210"/></g></svg>
+<div class="in"><h1>המשחק שלך, בתלת‑ממד</h1>
+<p id="intro">בחר את קובץ ה-<bdi dir="ltr">.gba</bdi> מהטלפון. העצים, הבתים והדמויות יקומו מהמפה, ואפשר לסובב את המצלמה עם האצבע.</p>
+<div id="last" hidden><img id="lastpic" alt="" hidden><div><b>המקום האחרון ששיחקת בו</b><span id="lastat"></span></div></div>
+<p id="again" hidden>השמירה שלך כאן. הדפדפן לא החזיק את קובץ המשחק, אז בחר אותו שוב ותמשיך בדיוק מאותו מקום.</p>
+<button id="resume" hidden>המשך מהמקום שבו עצרת</button>
+<label class="pick" id="pick" for="rom">בחירת קובץ משחק<input type="file" id="rom" accept=".gba,application/octet-stream,*/*"></label>
+<div id="msg" role="status"></div>
+<small>קובץ המשחק נשאר במכשיר שלך ולא נשלח לשום מקום. רק ההתקדמות נשמרת, במכשיר ובחשבון שלך. האמולטור: <a href="https://github.com/mgba-emu/mgba">mGBA</a>, ברישיון MPL-2.0. התלת-ממד עובד במשחקים שמבוססים על המנוע של FireRed.</small></div>
+</main>
+
+<style>
+#play{height:100dvh;display:flex;flex-direction:column;touch-action:none}
+#view{position:relative;flex:1 1 auto;background:#120807;overflow:hidden;min-height:0}
+#view canvas{position:absolute;inset-inline:0;width:100%}
+#gl{inset-block:0;height:100%}
+#hud,#flat{image-rendering:pixelated;aspect-ratio:3/2;height:auto;pointer-events:none}
+#hud{bottom:0}#flat{top:0;bottom:0;margin:auto}
+/* the hand-held: every size is in --u, one pixel on a big phone, less on a small one, times the size chosen in the menu */
+#pad{--u:calc(min(1px,100vw/430,100dvh/760)*var(--s,1));position:relative;flex:none;height:calc(296*var(--u) + 14px + env(safe-area-inset-bottom));direction:ltr;-webkit-touch-callout:none;cursor:default}
+#pad *{touch-action:none}
+#row{position:absolute;z-index:1;top:10px;left:12px;right:12px;display:flex;gap:8px}
+.k{flex:1;height:calc(46*var(--u));min-height:38px;padding:0;background:var(--deep);color:var(--paper);font-size:16px;border-radius:12px;box-shadow:0 4px 0 #6f1b0d}
+#Lk{border-top-left-radius:22px}#Rk{border-top-right-radius:22px}
+.zone{position:absolute;top:calc(46*var(--u) + 14px);bottom:0;width:50%}#lz{left:0}#rz{right:0}
+#dpad{position:absolute;left:12px;top:calc(12*var(--u));width:calc(182*var(--u));height:calc(182*var(--u));display:block;overflow:visible}
+#dpad .t{fill:#fff4e2;opacity:.65}#dpad .t.on{fill:var(--sun);opacity:1}
+#A,#B{position:absolute;width:calc(90*var(--u));height:calc(90*var(--u));border-radius:50%;background:var(--sun);color:var(--ink);font:400 calc(32*var(--u))/1 "Secular One",sans-serif;display:grid;place-items:center;box-shadow:0 6px 0 #b9780c}
+#A{right:12px;top:calc(22*var(--u))}#B{right:calc(12px + 97*var(--u));top:calc(80*var(--u))}
+.k.on,#A.on,#B.on{transform:translateY(4px);box-shadow:0 1px 0 #6f1b0d;filter:brightness(1.18)}#A.on,#B.on{box-shadow:0 2px 0 #b9780c;filter:brightness(1.08)}
+#say{position:absolute;z-index:3;top:60px;left:50%;transform:translateX(-50%);max-width:92%;min-height:40px;padding:6px 16px;border-radius:20px;background:var(--ink);color:var(--paper);font-size:16px;opacity:1}
+#tools{position:absolute;top:8px;left:8px;display:flex;gap:6px;direction:ltr;z-index:3}
+#tools button{min-height:44px;min-width:48px;padding:0 12px;background:#2a1210b8;color:var(--paper);font-size:16px;border-radius:10px}
+#tools button[aria-pressed=true]{background:var(--sun);color:var(--ink)}
+@media(orientation:landscape) and (max-height:560px){#play{display:block;position:relative}#view{height:100%}#pad{--u:calc(min(1px,100dvh/390)*var(--s,1));position:absolute;inset:0;height:auto;pointer-events:none}
+#row{display:block;inset:0}.k{position:absolute;width:calc(84*var(--u));height:calc(42*var(--u));pointer-events:auto;opacity:.85}#Lk{left:max(16px,env(safe-area-inset-left));top:10px}#Rk{right:max(16px,env(safe-area-inset-right));top:10px}#SE{left:max(16px,env(safe-area-inset-left));top:calc(64*var(--u) + 4px)}#ST{right:max(16px,env(safe-area-inset-right));top:calc(64*var(--u) + 4px)}
+.zone{pointer-events:auto;top:auto;width:calc(212*var(--u));height:calc(214*var(--u));opacity:.85}#lz{left:max(6px,env(safe-area-inset-left))}#rz{right:max(6px,env(safe-area-inset-right))}#dpad{left:10px;width:calc(168*var(--u));height:calc(168*var(--u))}#A{right:10px}#B{right:calc(10px + 92*var(--u))}
+#hud{width:auto!important;height:100%;margin:auto}#flat{height:100%;width:auto!important}#tools{left:50%;transform:translateX(-50%)}}
+</style>
+<section id="play" hidden>
+<div id="view"><canvas id="gl"></canvas><canvas id="flat" width="240" height="160"></canvas><canvas id="hud" width="240" height="160"></canvas>
+<div id="tools"><button id="t3" aria-pressed="true">3D</button><button id="eyes" aria-label="החלפת מבט">מאחור</button><button id="fast" aria-pressed="false" aria-label="הרצה מהירה">x3</button><button id="keep">שמירה</button><button id="menu">תפריט</button></div><button id="say" role="status" hidden></button></div>
+<div id="pad"><div id="row"><button class="k" id="Lk" data-k="512" tabindex="-1">L</button><button class="k" id="SE" data-k="4" tabindex="-1">Select</button><button class="k" id="ST" data-k="8" tabindex="-1">Start</button><button class="k" id="Rk" data-k="256" tabindex="-1">R</button></div>
+<div class="zone" id="lz"><svg id="dpad" viewBox="0 0 182 182" aria-label="חצים"><circle cx="91" cy="91" r="91" fill="#a62f1c"/><path d="M75 13h32a12 12 0 0 1 12 12v38h38a12 12 0 0 1 12 12v32a12 12 0 0 1-12 12h-38v38a12 12 0 0 1-12 12H75a12 12 0 0 1-12-12v-38H25a12 12 0 0 1-12-12V75a12 12 0 0 1 12-12h38V25a12 12 0 0 1 12-12z" fill="#2a1210"/><circle cx="91" cy="91" r="17" fill="#1a0a09"/><path class="t" data-k="64" d="M91 25l13 19H78z"/><path class="t" data-k="128" d="M91 157l13-19H78z"/><path class="t" data-k="32" d="M25 91l19-13v26z"/><path class="t" data-k="16" d="M157 91l-19-13v26z"/></svg></div>
+<div class="zone" id="rz"><div id="B" data-k="2">B</div><div id="A" data-k="1">A</div></div></div>
+</section>
+
+<style>
+#sheet{position:fixed;inset:0;background:#2a1210cc;display:flex;align-items:flex-end;justify-content:center;z-index:9}
+#sheet>div{background:var(--paper);color:var(--ink);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:22px 20px 26px;display:grid;gap:10px;max-height:90%;overflow:auto}
+#sheet h2{font-size:28px}#sheet p{margin:0;font-size:16px}
+#sheet button,#sheet .pick{background:var(--ink);color:var(--paper);width:100%}#sheet #close{background:var(--sun);color:var(--ink)}
+#note{font-weight:700;min-height:1.5em}#note:empty{min-height:0}#sheet #close{position:sticky;bottom:-14px;box-shadow:0 0 0 12px var(--paper)}
+#sheet h3{font:700 17px Assistant,system-ui,sans-serif;margin:6px 0 -4px}
+#slots{display:grid;gap:8px}.slot{display:flex;align-items:center;gap:10px}.slot .pic{width:66px;height:44px;flex:none;border-radius:6px;background:#2a121022;image-rendering:pixelated}.slot .words{flex:1;line-height:1.25}.slot .words span{display:block;font-size:14px}
+#sheet .slot button{width:auto;min-height:44px;padding:0 14px;font-size:16px}#sheet .slot .load{background:none;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+#sizes{display:flex;gap:8px}#sheet #sizes button{background:#2a121018;color:var(--ink)}#sheet #sizes button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+</style>
+<div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="mt"><div><h2 id="mt">תפריט</h2>
+<p id="where"></p>
+<div id="slots"></div>
+<button id="out">הורדת קובץ שמירה</button>
+<label class="pick" for="load">טעינת קובץ שמירה<input type="file" id="load" accept=".json,.sav,application/json,application/octet-stream,*/*"></label>
+<h3 id="sz">גודל הכפתורים</h3><div id="sizes" role="group" aria-labelledby="sz"><button value=".86">קטן</button><button value="1">רגיל</button><button value="1.1">גדול</button></div>
+<p>גרירה על המסך מסובבת את המצלמה, וצביטה מקרבת. החצים הולכים לפי כיוון המבט, ואפשר להחליק את האגודל בין הכיוונים ובין A ל-B בלי להרים אותו.</p>
+<button id="cam">איפוס מצלמה</button><button id="mute">השתקת צליל</button><button id="reset">הפעלת המשחק מחדש</button>
+<div id="note" role="status"></div><button id="close">חזרה למשחק</button></div></div>
+<script type="module" src="app.js"></script>
+</body></html>

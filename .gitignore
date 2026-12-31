@@ -1,0 +1,14 @@
+# קבצי משחק, שמירות ופאצ'ים לא נכנסים לריפו
+*.gba
+*.gb
+*.gbc
+*.bin
+*.sav
+*.state
+*.bps
+*.ips
+*.ups
+*.zip
+gameboy-3d-save-*.json
+node_modules/
+.DS_Store
