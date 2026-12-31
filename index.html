@@ -82,7 +82,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 #sheet>div{background:var(--paper);color:var(--ink);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:22px 20px 26px;display:grid;gap:10px;max-height:90%;overflow:auto}
 #sheet h2{font-size:28px}#sheet p{margin:0;font-size:16px}
 #sheet button,#sheet .pick{background:var(--ink);color:var(--paper);width:100%}#sheet #close{background:var(--sun);color:var(--ink)}
-#note{font-weight:700;min-height:1.5em}#note:empty{min-height:0}#sheet #close{position:sticky;bottom:-14px;box-shadow:0 0 0 12px var(--paper)}
+#note{font-weight:700;min-height:1.5em}#note:empty{display:none}#sheet #close{position:sticky;bottom:-14px;outline-offset:-5px}#sheet #close::before{content:"";position:absolute;z-index:-1;inset:-10px -20px -14px;background:var(--paper)}#sheet #close::after{content:"";position:absolute;z-index:-1;inset:0;border-radius:12px;background:var(--sun)}#sheet #close{isolation:isolate;background:none}
 #sheet h3{font:700 17px Assistant,system-ui,sans-serif;margin:6px 0 -4px}
 #slots{display:grid;gap:8px}.slot{display:flex;align-items:center;gap:10px}.slot .pic{width:66px;height:44px;flex:none;border-radius:6px;background:#2a121022;image-rendering:pixelated}.slot .words{flex:1;line-height:1.25}.slot .words span{display:block;font-size:14px}
 #sheet .slot button{width:auto;min-height:44px;padding:0 14px;font-size:16px}#sheet .slot .load{background:none;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
@@ -91,11 +91,12 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 <div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="mt"><div><h2 id="mt">תפריט</h2>
 <p id="where"></p>
 <div id="slots"></div>
+<div id="note" role="status"></div>
 <button id="out">הורדת קובץ שמירה</button>
 <label class="pick" for="load">טעינת קובץ שמירה<input type="file" id="load" accept=".json,.sav,application/json,application/octet-stream,*/*"></label>
 <h3 id="sz">גודל הכפתורים</h3><div id="sizes" role="group" aria-labelledby="sz"><button value=".86">קטן</button><button value="1">רגיל</button><button value="1.1">גדול</button></div>
 <p>גרירה על המסך מסובבת את המצלמה, וצביטה מקרבת. החצים הולכים לפי כיוון המבט, ואפשר להחליק את האגודל בין הכיוונים ובין A ל-B בלי להרים אותו.</p>
 <button id="cam">איפוס מצלמה</button><button id="mute">השתקת צליל</button><button id="reset">הפעלת המשחק מחדש</button>
-<div id="note" role="status"></div><button id="close">חזרה למשחק</button></div></div>
+<button id="close">חזרה למשחק</button></div></div>
 <script type="module" src="app.js"></script>
 </body></html>
