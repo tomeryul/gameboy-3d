@@ -75,6 +75,15 @@ export class World {
   // --- is the overworld on screen, and where is the camera? -----------------
   // where the game itself says the character stands and looks: 0 north, 1 east, 2 south, 3 west
   self() { const S = this.spots; if (!S) return null; const o = this.ew + S.obj; return { x: this.dv.getInt16(o + 0x10, true), y: this.dv.getInt16(o + 0x12, true), way: [2, 2, 0, 3, 1][this.dv.getUint8(o + 0x18) & 15] ?? 2 }; }
+  // can the character step onto this square? Doors, ladders and ledges count, for the game does something there
+  free(x, y, way) {
+    const S = this.spots; if (!S || !this.at || !this.T) return true; const { dv, ew } = this, b = this.backup(this.at.bak, this.T.L); if (x < 0 || y < 0 || x >= b.w || y >= b.h) return false;
+    const c = dv.getUint16(b.p + (y * b.w + x) * 2, true), m = c & 1023, k = m < PRIMARY ? 0 : 1; if (m === 1023) return false; const beh = this.r32(this.r32(this.T.ts[k] + 20) + (k ? m - PRIMARY : m) * 4) & 511;
+    if (beh >= 0x60 && beh <= 0x71) return true; if (beh >= 0x38 && beh <= 0x3b) return [2, 0, 3, 1][way] === beh - 0x38; if (c >> 10 & 3) return false;
+    const e = dv.getUint8(ew + S.obj + 0x0b) & 15, z = c >> 12; if (e && z && z !== 15 && z !== e) return false;
+    for (let n = 1; n < 16; n++) { const o = ew + S.obj + n * 0x24; if (dv.getUint8(o) & 1 && dv.getInt16(o + 0x10, true) === x && dv.getInt16(o + 0x12, true) === y && (dv.getUint8(o + 0x0b) & 15) === e) return false; }
+    return true;
+  }
   track() {
     this.refresh();
     const dc = this.reg(0); if ((dc & 7) !== 0 || dc & 0x80 || !(dc & 0x0400)) return false;

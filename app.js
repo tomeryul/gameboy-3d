@@ -63,36 +63,63 @@ const face = w => { way = (w + 4) % 4; gl.turn += gl.lookYaw; gl.lookYaw = 0; gl
 function steer(k) {
   if (shown !== '3d') { padWas = k & 0xF0; return k; }
   if (fingers.size) dragged = 20; if (aim !== null && !eyes) { const gap = turn(-aim * Q - gl.yaw), s = Math.sign(gap) * Math.min(Math.abs(gap), (.01 + Math.abs(gap) * .13) / speed); gl.yaw = turn(gl.yaw + s); if (Math.abs(gap) < .002) aim = null; }
-  const pad = k & 0xF0, rest = k & ~0xF0; if (menuOpen) { padWas = pad; due = null; ask = 0; return k; }   // choices in a text box use the arrows as usual
-  const at = eyes && world.self() || { x: 0, y: 0, way }, hit = pad & ~padWas; const kept = padWas; padWas = pad; quiet = pad || due || gaze[0] || gaze[1] ? 0 : quiet + 1; if (dragged > 0) dragged--;
+  const pad = k & 0xF0, rest = k & ~0xF0; if (menuOpen) { padWas = pad; due = course = null; ask = 0; return k; }   // choices in a text box use the arrows as usual
+  const at = world.self() || { x: 0, y: 0, way }, hit = pad & ~padWas; const kept = padWas; padWas = pad; quiet = pad || due || gaze[0] || gaze[1] ? 0 : quiet + 1; if (dragged > 0) dragged--;
   if (!eyes) {
     // up is always away from the camera. The camera turns only when it is asked to: by a finger, or by the two buttons, and then the walk turns with it.
     // A view between two directions is set straight when the walk begins, so that the arrows and the picture agree.
-    if (!pad) return k;
+    if (!pad) { course = null; return k; }
     if (aim !== null) heading = aim; else { if (hit === pad && !kept || dragged && Math.abs(turn(-heading * Q - gl.yaw)) > .95) heading = looks(); if (!dragged && Math.abs(turn(-heading * Q - gl.yaw)) > .002) aim = heading; }
-    let out = 0; for (let d = 0; d < 4; d++) if (pad & WAY[d]) out |= WAY[(heading + d) % 4];
-    return rest | out;
+    return rest | stride(heading * Q + eighth(slant(pad)), at);
   }
   // through the eyes: the left thumb walks forward, back and sideways, the right thumb looks, and forward is always where the eyes look
-  if (hit) { const d = WAY.findIndex(w => hit & w); due = { d, n: 24, ...at }; turned = 0; }
-  idle = pad || due ? 0 : idle + 1; let out = 0;
-  for (let d = 0; d < 4; d++) if (pad & WAY[d]) out |= WAY[(way + d) % 4];
+  if (pad) turned = 0; if (hit && !kept) due = { a: 0, n: 24, x: at.x, y: at.y }; if (due && pad) due.a = slant(pad);
+  idle = pad || due ? 0 : idle + 1; let out = 0; const gaze0 = -(gl.head + gl.lookYaw);
+  if (pad) out = stride(gaze0 + slant(pad), at); else if (!due) course = null;
   // a short press is one step also sideways, although the game first spends a moment on turning the character
-  if (due && (at.x !== due.x || at.y !== due.y || !due.n--)) due = null; if (due && !pad) out = WAY[(way + due.d) % 4];
+  if (due && (at.x !== due.x || at.y !== due.y || !due.n--)) due = null; if (due && !pad) out = stride(gaze0 + due.a, at);
   // standing, the character turns to what the eyes look at, and A speaks to what is in front of them
   const off = at.way !== way && turned < 20; if (rest & 1 && !aWas && off && !out) ask = 14; aWas = rest & 1;
   if (ask && !out) { if (off) { turned++; return rest & ~1 | WAY[way]; } ask--; return ask > 2 ? rest & ~1 : rest | 1; } ask = 0;
   if (!out && off && idle > 14) { turned++; return rest | WAY[way]; } if (!off && !pad) turned = 20;
   return rest | out;
 }
-let due = null, idle = 0, turned = 20, ask = 0, aWas = 0, still = 99; const gaze = [0, 0];
+let due = null, idle = 0, turned = 20, ask = 0, aWas = 0; const gaze = [0, 0];
 // the right stick, in real time, so that fast play does not turn the head faster
 function glance(dt) {
-  if (!eyes || !gl || shown !== '3d') return; const s = Math.min(.1, dt / 1000), [x, y] = gaze, go = v => v * (.45 + .55 * Math.abs(v)); still = x || y || fingers.size ? 0 : still + s;
-  if (x || y) { gl.lookYaw = turn(gl.lookYaw - go(x) * 2.5 * s); gl.lookPitch = Math.min(.9, Math.max(-.8, gl.lookPitch + go(y) * 1.5 * s)); }
+  if (!eyes || !gl || shown !== '3d') return; const s = Math.min(.1, dt / 1000), [x, y] = gaze, go = v => v * (.45 + .55 * Math.abs(v)); 
+  if (x || y) { gl.lookYaw = turn(gl.lookYaw - go(x) * 5 * swift * s); gl.lookPitch = Math.min(.9, Math.max(-.8, gl.lookPitch + go(y) * 2.6 * swift * s)); }
   const a = gl.head + gl.lookYaw, gap = turn(-way * Q - a); if (Math.abs(gap) > Q / 2 + .1) { const w = looks(); if (w !== way) { way = w; turned = 0; } }
-  // walking with the right thumb at rest, the look settles along the path
-  else if (keys & 0xF0 && !menuOpen && still > .25) gl.lookYaw += Math.sign(gap) * Math.min(Math.abs(gap), Math.abs(gap) * 3 * s + .05 * s);
+}
+// --- walking any way, over a game that knows four -----------------------------------
+// The steps are still the game's own, one square at a time. On a slanted walk they alternate so that they stay nearest to the straight line the thumb asks for,
+// and the character is shown on that line and not on the zigzag around it (gl.sway). Where one of the two ways is shut it goes on along the wall.
+let tilt = null, course = null, lastEighth = 0, wall = null, stuck = 0, swift = 1;
+const slant = pad => { if (tilt !== null && !(pad & pad - 1)) return tilt; const x = !!(pad & 16) - !!(pad & 32), y = !!(pad & 64) - !!(pad & 128); return x || y ? Math.atan2(x, y) : 0; };
+// with the arrows there are eight ways; the four straight ones are wider, and the one in use holds on a little
+const eighth = a => { let best = 0, d = 9; for (let n = 0; n < 8; n++) { const g = Math.abs(turn(a - n * Math.PI / 4)) - (n & 1 ? 0 : .16) - (n === lastEighth ? .1 : 0); if (g < d) { d = g; best = n; } } lastEighth = best; return best * Math.PI / 4; };
+function stride(a, at) {
+  const ux = Math.sin(a), uy = -Math.cos(a), h = ux > 0 ? 1 : 3, v = uy > 0 ? 2 : 0, ax = Math.abs(ux), ay = Math.abs(uy), main = ax > ay ? h : v, side = ax > ay ? v : h, step = d => [(d === 1) - (d === 3), (d === 2) - (d === 0)];
+  const open = d => { const [x, y] = step(d); return !(wall && wall.x === at.x && wall.y === at.y && wall.d & 1 << d) && world.free(at.x + x, at.y + y, d); };
+  if (wall && (wall.x !== at.x || wall.y !== at.y)) wall = null;
+  let d = main, slanted = Math.min(ax, ay) > .2;
+  if (slanted) {
+    const A = open(main), B = open(side); if (A !== B) { d = A ? main : side; slanted = false; } else if (!A) slanted = false;
+    else { const c = world.cam, l = course?.slanted ? course.o : [c.px + gl.sway[0], c.py + gl.sway[1]], off = k => { const [x, y] = step(k); return Math.abs(((at.x - 7 + x) * 16 - l[0]) * uy - ((at.y - 4.5 + y) * 16 - l[1]) * ux); }, gap = off(main) - off(side);
+      d = Math.abs(gap) < .5 ? at.way === side ? side : main : gap < 0 ? main : side; }
+  }
+  // someone or something the map does not show: try the other way
+  if (stuck && stuck.x === at.x && stuck.y === at.y && stuck.d === d) { if (++stuck.n > 40 && Math.min(ax, ay) > .2) { wall = { x: at.x, y: at.y, d: (wall?.d ?? 0) | 1 << d }; if (wall.d === (1 << main | 1 << side)) wall = null; stuck = 0; } } else stuck = { x: at.x, y: at.y, d, n: 0 };
+  // the line stays while the direction does, and starts again from where the character is shown when it changes
+  if (!course || course.slanted !== slanted || Math.abs(turn(course.a - a)) > .01) course = { a, u: [ux, uy], slanted, o: [world.cam.px + gl.sway[0], world.cam.py + gl.sway[1]] };
+  return WAY[d];
+}
+// once a picture: from the zigzag to the line
+function level() {
+  const s = gl.sway, c = world.cam, was = level.was; level.was = c && { L: c.L, px: c.px, py: c.py }; if (!c) return; const went = was && was.L === c.L ? Math.abs(c.px - was.px) + Math.abs(c.py - was.py) : 99;
+  if (went > 70) { course = null; return; } gl.trod += went;
+  if (course?.slanted) { const [ux, uy] = course.u, d = (c.px - course.o[0]) * uy - (c.py - course.o[1]) * ux; let x = -d * uy, y = d * ux; const far = Math.hypot(x, y); if (far > 9) { x *= 9 / far; y *= 9 / far; course.o = [c.px + x, c.py + y]; } s[0] = x; s[1] = y; if (moving) gl.gait = Math.atan2(ux, uy); }
+  else { const f = Math.pow(.84, Math.max(1, went)); s[0] = Math.abs(s[0]) < .1 ? 0 : s[0] * f; s[1] = Math.abs(s[1]) < .1 ? 0 : s[1] * f; gl.gait = null; if (course) course.o = [c.px + s[0], c.py + s[1]]; }
 }
 let moving = false;
 // when the story moves the character, look where it is going
@@ -117,7 +144,7 @@ function cut() {
 export function paint() {
   let mode = '2d', sp;
   if (want3d && gl) {
-    if (world.track()) { miss = 0; follow(); if (built !== world.version) { near?.look(world); const old = near && !near.asked.has(near.here) ? world.take(near.kept.get(near.here)) : null; land = old ?? (world.raw = world.mesh()); if (!world.map.outdoor) world.raw = null; near?.look(world); cut(); built = world.version; } else if (near) { near.look(world); if (near.version !== laid) cut(); } } else miss++;
+    if (world.track()) { miss = 0; follow(); level(); if (built !== world.version) { near?.look(world); const old = near && !near.asked.has(near.here) ? world.take(near.kept.get(near.here)) : null; land = old ?? (world.raw = world.mesh()); if (!world.map.outdoor) world.raw = null; near?.look(world); cut(); built = world.version; } else if (near) { near.look(world); if (near.version !== laid) cut(); } } else miss++;
     if (miss < 9 && world.cam && built === world.version && world.map) { sp = world.sprites(); const n = world.hud(hudBuf, sp.hud); menuOpen = n > 40 && world.menuCells > 12; if (n < 420 && gl.quads > 12) mode = '3d'; }
   }
   if (mode !== shown) { shown = mode; $('gl').hidden = $('hud').hidden = mode !== '3d'; $('flat').hidden = mode === '3d'; if (mode === '3d') size(); }
@@ -166,7 +193,7 @@ addEventListener('pagehide', () => keep(true)); document.addEventListener('visib
 
 // --- controls -------------------------------------------------------------------
 let brief = 0;                                                   // a tap shorter than one picture still counts
-const pad = controls($('pad'), (k, hit) => { if ((k ^ keys) & k & 0xF0) pressed = performance.now(); keys = k; brief |= hit; if (hit) { ses.moved = true; audio?.resume(); } }, () => running && !paused, (x, y) => { gaze[0] = x; gaze[1] = y; });
+const pad = controls($('pad'), (k, hit) => { if ((k ^ keys) & k & 0xF0) pressed = performance.now(); keys = k; brief |= hit; if (hit) { ses.moved = true; audio?.resume(); } }, () => running && !paused, (x, y) => { gaze[0] = x; gaze[1] = y; }, a => { tilt = a; });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => fingers.delete(e.pointerId));
 const fingers = new Map(); let gap = 0; const closer = f => { if (gl.chase) gl.near = Math.min(1.9, Math.max(.5, gl.near * f)); else gl.zoom = Math.min(1.7, Math.max(.6, gl.zoom * f)); };
 $('view').addEventListener('pointerdown', e => { if (!e.target.closest('#tools,.spin')) fingers.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
@@ -202,6 +229,8 @@ async function slots() {
 const closeMenu = () => { $('sheet').hidden = true; paused = false; last = performance.now(); };
 $('menu').onclick = () => { pad.clear(); paused = true; $('note').textContent = ''; $('sheet').hidden = false; $('sheet').firstElementChild.scrollTop = 0; $('close').focus({ preventScroll: true }); status(); keep(true); slots(); };
 $('close').onclick = closeMenu;
+const picks = (box, key, set) => { const l = [...$(box).children], go = v => { l.forEach(b => b.setAttribute('aria-pressed', b.value === v)); set(v); try { localStorage.setItem(key, v); } catch {} }; l.forEach(b => b.onclick = () => go(b.value)); let v; try { v = localStorage.getItem(key); } catch {} go(l.some(b => b.value === v) ? v : '1'); };
+picks('quick', 'swift', v => swift = +v);
 const sizes = $('sizes').querySelectorAll('button'), setSize = v => { document.documentElement.style.setProperty('--s', v); sizes.forEach(b => b.setAttribute('aria-pressed', b.value === v)); try { localStorage.setItem('pad', v); } catch {} size(); };
 sizes.forEach(b => b.onclick = () => setSize(b.value)); { let v; try { v = localStorage.getItem('pad'); } catch {} setSize([...sizes].some(b => b.value === v) ? v : '1'); }
 $('cam').onclick = () => { if (gl) { aim = null; gl.yaw = 0; gl.pitch = .86; gl.zoom = gl.near = 1; gl.low = .6; gl.lookYaw = gl.lookPitch = 0; } $('close').click(); };
@@ -221,4 +250,4 @@ $('out').onclick = async () => {
   if (!dl) { $('note').textContent = 'הורדת קבצים לא זמינה בתצוגה הזו.'; return; }
   try { await dl.save({ filename: name, data }); $('note').textContent = 'קובץ השמירה מוכן.'; } catch (e) { $('note').textContent = e?.code === 'declined' ? 'ההורדה בוטלה.' : 'הקובץ לא נשמר.'; }
 };
-window.__t = { get near() { return near; }, shelf, ses, keep, pad, get emu() { return emu; }, get world() { return world; }, get gl() { return gl; }, get shown() { return shown; }, get way() { return way; }, setEyes: v => setView(v ? 'eyes' : 'above'), setView, press(k) { keys = k; }, gaze, glance, step(n = 1) { for (; n > 0; n--) emu.frame(steer(keys)); paint(); }, face: w => { face(w); gl.turn = gl.head; }, pause(v) { paused = v; }, paint };
+window.__t = { get near() { return near; }, shelf, ses, keep, pad, get emu() { return emu; }, get world() { return world; }, get gl() { return gl; }, get shown() { return shown; }, get way() { return way; }, setEyes: v => setView(v ? 'eyes' : 'above'), setView, press(k) { keys = k; }, gaze, glance, lean: a => { tilt = a; }, step(n = 1) { for (; n > 0; n--) emu.frame(steer(keys)); paint(); }, face: w => { face(w); gl.turn = gl.head; }, pause(v) { paused = v; }, paint };
