@@ -81,7 +81,20 @@ function pile(m, p) {
 // the southern edge of an outline at x, and the same place on a smaller outline
 const front = (L, x) => { let b = -1e9; for (let i = 0; i < L.length; i++) { const p = L[i], q = L[(i + 1) % L.length]; if ((p[0] - x) * (q[0] - x) <= 0 && p[0] !== q[0]) b = Math.max(b, p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0])); } return b > -1e9 ? b : Math.max(...L.map(p => p[1])); };
 const inner = (B, A, f, cz) => { const a = Math.max(...A.map(p => p[1])) - cz, b = Math.max(...B.map(p => p[1])) - cz; return cz + (f - cz) * (a ? b / a : 1); };
+// a house whose gable looks south: pts are the edge of its roof in front, left to right, [x, row]; the ridge runs back to zb. side: a strip of wall, back: a piece of plain wall, slate: a piece of roof when the drawing shows none
+// (and below it: reliefs)
 // a flat face cut from the drawing: corners in space, corners in the drawing
+function prow(m, p) {
+  const { pts, zf, zb, side, back } = p, n = pts.length, y = r => zf - r, H = y(Math.min(...pts.map(q => q[1]))), ye = y(pts[0][1]), yw = y(pts[n - 1][1]), q = m.sheet(side[1] - side[0], Math.round(ye), (X, Y) => [side[0] + X, pts[0][1] + Y]), s2 = back && m.sheet(back[2], Math.ceil(H), (X, Y) => [back[0] + X, back[1] + Y % back[3]]);
+  for (let i = 0; i + 1 < n; i++) { const [a, ra] = pts[i], [b, rb] = pts[i + 1], ya = y(ra), yb = y(rb), lean = (ya - yb) / Math.hypot(b - a, ya - yb); m.seen([[a, ya, zf], [b, yb, zf], [b, 0, zf], [a, 0, zf]], 1);
+    const P = [[a, ya, zb], [b, yb, zb], [b, yb, zf], [a, ya, zf]], s = .98 + .08 * lean; if (p.slate) { const [X, Y, w, h] = p.slate; m.from(P, [[X, Y], [X + w, Y], [X + w, Y + h], [X, Y + h]], s); } else m.seen(P, s);
+    if (s2) { const u = x => (x - pts[0][0]) % s2.w; for (let t = 0; t < 1; t += .25) { const A = a + (b - a) * t, B = a + (b - a) * (t + .25), h = yy => Math.min(s2.h, yy / H * s2.h), yA = ya + (yb - ya) * t, yB = ya + (yb - ya) * (t + .25), U = Math.min(s2.w - (B - A), u(A)); m.from([[B, yB, zb], [A, yA, zb], [A, 0, zb], [B, 0, zb]], [[U + B - A, s2.h - h(yB)], [U, s2.h - h(yA)], [U, s2.h], [U + B - A, s2.h]], .7, s2); } } }
+  m.strip([pts[n - 1][0], zf], [pts[n - 1][0], zb], 0, yw, q, .84); m.strip([pts[0][0], zb], [pts[0][0], zf], 0, ye, q, .77);
+}
+// something low that lies on the ground, cut out of its picture and h high. paper: colours around it
+function relief(m, { rect: [x0, y0, x1, y1], paper, h }) { const skip = new Set(paper.flatMap(([x, y, a, b]) => Array.from({ length: a * b }, (_, i) => m.pic[(y + (i / a | 0)) * m.w + x + i % a]))), on = (x, y) => x >= x0 && x < x1 && y >= y0 && y < y1 && !skip.has(m.pic[y * m.w + x]);
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { if (!on(x, y)) continue; let e = x; while (on(e, y)) e++; const a = x, b = e, z = y + h; m.from([[a, h, z], [b, h, z], [b, h, z + 1], [a, h, z + 1]], [[a, y], [b, y], [b, y + 1], [a, y + 1]], 1.03); m.from([[b, h, z + 1], [b, h, z], [b, 0, z], [b, 0, z + 1]], [[b - 1, y], [b - .5, y], [b - .5, y + 1], [b - 1, y + 1]], .84); m.from([[a, h, z], [a, h, z + 1], [a, 0, z + 1], [a, 0, z]], [[a, y], [a + .5, y], [a + .5, y + 1], [a, y + 1]], .77);
+    for (const [d, s] of [[1, .92], [-1, .7]]) for (let i = a; i < b; i++) { if (on(i, y + d)) continue; let j = i; while (j < b && !on(j, y + d)) j++; const Z = d > 0 ? z + 1 : z, P = d > 0 ? [[i, h, Z], [j, h, Z], [j, 0, Z], [i, 0, Z]] : [[j, h, Z], [i, h, Z], [i, 0, Z], [j, 0, Z]]; m.from(P, d > 0 ? [[i, y], [j, y], [j, y + 1], [i, y + 1]] : [[j, y], [i, y], [i, y + 1], [j, y + 1]], s); i = j; } x = e; } }
 function flat(m, p) { for (const [P, L, s] of p.faces) m.from(P, L, s ?? 1); }
 // an upright block: the front takes [x0..x1] x [top row..bottom row] of the drawing, the top its own rows if it shows any, the sides a strip of columns
 function block(m, p) {
@@ -123,7 +136,7 @@ function statue(m, p) {
     for (let i = 0; i < n; i++) { const e = (i + 1) % n, N = Math.cos((i + .5) / n * TAU), sx = Math.sin((i + .5) / n * TAU), F = p.both || N > -.05, ux = F ? [B[i][0], B[e][0], A[e][0], A[i][0]] : null, s = .84 + .14 * N - .03 * sx, P = [[B[i][0], top, B[i][1]], [B[e][0], top, B[e][1]], [A[e][0], top - 1, A[e][1]], [A[i][0], top - 1, A[i][1]]]; m.from(P, F ? ux.map((x, g) => [Math.max(r[0] + .5, Math.min(r[1] - .5, x)), y0 + y + (g < 2 ? .1 : .9)]) : [[plain[0], plain[1]], [plain[0] + 1, plain[1]], [plain[0] + 1, plain[1] + 1], [plain[0], plain[1] + 1]], s); }
     if (!up) for (let i = 0; i < n; i += 2) m.from([[(r[0] + r[1]) / 2, Y, p.z], [A[(i + 2) % n][0], Y, A[(i + 2) % n][1]], [A[(i + 1) % n][0], Y, A[(i + 1) % n][1]], [A[i][0], Y, A[i][1]]], Array.from({ length: 4 }, (_, g) => [Math.max(r[0] + .5, Math.min(r[1] - .5, [(r[0] + r[1]) / 2, A[(i + 2) % n][0], A[(i + 1) % n][0], A[i][0]][g])), y0 + y + .5]), 1.02); }
 }
-export const KIND = { hall, dome, house, pile, flat, block, steps, statue, gable, gate, badge };
+export const KIND = { hall, dome, house, pile, flat, block, steps, statue, gable, gate, badge, prow, relief };
 
 // fingerprint of the squares -> where its drawing begins (squares from the corner of the piece), how large it is, and its parts
 // the halls of the far towns share their wall: a window every sixteen pixels over slats, on a light base. wall(...): what to paint over the gate and the bushes
@@ -142,7 +155,7 @@ const clinic = (x0, x1, z, H, t, c, sign, posts, skin) => { const y = H + 1, B =
   ['pile', { trim: .01, light: 1.03, stack: [[cutbox(x0, x1, B, z + 1.5, 3, 3), y], [cutbox(x0 + 7, x1 - 7, B + 7, z - 2.5, 1, 1), y + 4]] }], ['flat', { faces: [[[[x0, y, B], [x1, y, B], [x1, y, z + 1.5], [x0, y, z + 1.5]], [[x0 + 9, z - H], [x0 + 10, z - H], [x0 + 10, z - H + .5], [x0 + 9, z - H + .5]], .5]] }],
   ...posts.map(([a, b]) => ['block', { x: [a, b], z: [z - 6, z + 1], y: [0, sign.y], side: [a + 2, a + 5] }]), ['badge', { z: z + 3, back: z - 1, pts: sign.plate, edge: sign.edge }], ['badge', { z: z + 3.6, back: z - 1, pts: ring(c, sign.r, sign.a, sign.b), edge: sign.edge }]]; };
 // an eating house under one striped roof with a beam along its ridge
-const eatery = (bx, by) => [['gable', { x: [19, 77], roof: [17.5, 78.5], zf: 95, e: 67, t: 32, rise: 3.5, over: 3, lip: 3, side: [20, 24] }], ['block', { x: [16, 80], z: [79.5, 84.5], y: [37, 41.5], side: [30, 34], top: [24, 43, 72, 46] }], ...[[25, 32], [64, 71]].map(([a, b]) => ['block', { x: [a, b], z: [90, 96.5], y: [0, 25], side: [a + 1, a + 6] }]), ...(bx ? barrel(bx, by) : [])];
+const eatery = (bx, by, w = 0) => [['gable', { x: [19, 77 + w], roof: [17.5, 78.5 + w], zf: 95, e: 67, t: 32, rise: 3.5, over: 3, lip: 3, side: [20, 24] }], ['block', { x: [16, 80 + w], z: [79.5, 84.5], y: [37, 41.5], side: [30, 34], top: [24, 43, 72, 46] }], ...[[25, 32], [64 + w, 71 + w]].map(([a, b]) => ['block', { x: [a, b], z: [90, 96.5], y: [0, 25], side: [a + 1, a + 6] }]), ...(bx ? barrel(bx, by) : [])];
 // the inn: two tiled roofs, one above the other, and red lanterns. z the foot, a and c how far back the lower and the upper roof reach
 const log = (x, z) => ['pile', { back: [x - 2.5, x + 1.5], stack: [[oval(x, z - 2.5, 3, 2.5, 12), 0], [oval(x, z - 2.5, 3, 2.5, 12), 11]] }];
 const under = (x0, x1, y, b, f, r) => ['flat', { faces: [[[[x0, y, b], [x1, y, b], [x1, y, f], [x0, y, f]], [[60, r], [61, r], [61, r + .5], [60, r + .5]], .6]] }];
@@ -151,13 +164,45 @@ const inn = (z, a, c) => [['block', { x: [32, 112], z: [a + 8, z], y: [0, 30], s
   ['pile', { trim: .01, edge: -.1, blind: 1, open: true, stack: [[cutbox(17, 127, a, z + 4, .1, .1), 29], [cutbox(32, 112, a + 13, z - 9, .1, .1), 38]] }], under(17, 127, 29, a, z + 4, z - 25.8), ['block', { x: [32, 112], z: [c + 7, z - 9], y: [37, 49], side: [44, 66], top: null }],
   ['pile', { trim: .01, edge: -.1, blind: 1, top: 1.03, stack: [[cutbox(25, 119, c, z - 6, .1, .1), 51], [cutbox(40, 104, c + 15, z - 18, .1, .1), 60]] }], under(25, 119, 51, c, z - 6, z - 57.8),
   ...lanterns(z)];
-const shed = (x0, x1, z, low, high) => [['gable', { x: [x0 + 1, x1 - 1], roof: [x0, x1], zf: z, e: z - 31, t: z - 78, rise: 5, over: 2, lip: 5, side: [x0 + 8, x0 + 24] }], ...low.map(a => ['block', { x: [a, a + 8], z: [z - 17, z - 7], y: [1, 22], side: [a + 2, a + 5], top: [a + 2, z - 25, a + 6, z - 15] }]), ...high.map(a => ['block', { x: [a, a + 7], z: [z - 39, z - 29], y: [14, 31], side: [a + 1, a + 5], top: [a + 2, z - 57, a + 6, z - 49] }])];
+const shed = (x0, x1, z, low, high, [tips, wide, step] = [[], 0, 0]) => [['gable', { fix: tips.map(c => [c - wide, z - 15, wide * 2, 16, c - wide + step, z - 15]), x: [x0 + 1, x1 - 1], roof: [x0, x1], zf: z, e: z - 31, t: z - 78, rise: 5, over: 2, lip: 5, side: [x0 + 8, x0 + 24] }], ...low.map(a => ['block', { x: [a, a + 8], z: [z - 17, z - 7], y: [1, 22], side: [a + 2, a + 5], top: [a + 2, z - 25, a + 6, z - 15] }]), ...high.map(a => ['block', { x: [a, a + 7], z: [z - 39, z - 29], y: [14, 31], side: [a + 1, a + 5], top: [a + 2, z - 57, a + 6, z - 49] }])];
+const mart = (...B) => [...clinic(17, 79, 95, 19, 34, 48, { y: 17, plate: [[33, 69], [36, 66.5], [60, 66.5], [63, 69], [63, 74], [61, 76], [35, 76], [33, 74]], r: 71, a: 8.5, b: 8.5, edge: [35, 73] }, [[40, 47.5], [64.5, 72]], [41, 77, 5, 18]), ...B.flatMap(([x, r]) => barrel(x, r))];
+const center = (...B) => [...clinic(33, 111, 111, 26, 43, 72, { y: 17, plate: [[57, 86], [60, 83.5], [84, 83.5], [87, 86], [87, 92], [85, 94], [59, 94], [57, 92]], r: 87, a: 9, b: 9.5, edge: [60, 91] }, [[56, 63.5], [80.5, 88]], [57, 97, 5, 14]), ...B.flatMap(([x, r]) => barrel(x, r))];
+const gym = [['pile', { skin: [87, 80, 20, 23], edge: -.5, open: true, stack: [[cutbox(18, 126, 62, 103, 4, 1), 0], [cutbox(18, 126, 62, 103, 4, 1), 25]] }], ['pile', { trim: .005, light: 1.03, stack: [[cutbox(16.5, 127.5, 60, 104.5, 1, 1), 25], [cutbox(22.5, 121.5, 62.5, 102, .1, .1), 28.5]] }], ['flat', { faces: [[[[16.5, 25, 60], [127.5, 25, 60], [127.5, 25, 104.5], [16.5, 25, 104.5]], [[60, 78.2], [61, 78.2], [61, 78.7], [60, 78.7]], .6]] }],
+    ['pile', { skin: [59, 97, 4, 13], edge: -.5, top: 1, stack: [[cutbox(58.5, 85.5, 102, 111, 3, .1), 0], [cutbox(58.5, 85.5, 102, 111, 3, .1), 15]] }], ['block', { x: [58, 86], z: [102, 108.5], y: [13, 28.5], side: [59, 62], top: [60, 81, 84, 83] }], ['block', { x: [97, 111], z: [114, 116.5], y: [1, 15], side: [98, 100], top: null }], ['badge', { z: 116.5, back: 114, pts: [[97, 103], [99, 99.5], [102, 97.5], [106, 97.5], [109, 99.5], [111, 103]], edge: [98, 104] }], ...[98, 107.5].map(x => ['block', { x: [x, x + 2.5], z: [114, 116.5], y: [0, 1.5], side: [x, x + 2] }])];
+const at = (x, y, w, h, clear, parts, o) => ({ at: [x, y], size: [w, h], clear: [clear], parts, ...o });
+const aMart = (B = [], y = -2, x = -1) => at(x, y, B.length ? 7 : 6, 7, [1, B.length ? 0 : 1, B.length ? 6 : 5, 6], mart(...B)), aCenter = (B = [], x = -1, y = -2) => at(x, y, 8, 8, [B.some(b => b[0] < 30) ? 1 : 2, 1, B.length ? 8 : 7, 7], center(...B)), aGym = () => at(-1, -2, 10, 8, [1, 2, 8, 7], gym), aShed = (x0, x1, low, high, tips, w = Math.ceil(x1 / 16) + 1) => at(-1, -2, w, 7, [x0 >> 4, 2, x1 >> 4, 7], shed(x0, x1, 111, low, high, tips));
 const bigeatery = [['gable', { x: [35, 126], roof: [33.5, 127.5], zf: 111, e: 83, t: 48, rise: 3.5, over: 3, lip: 3, side: [36, 40] }], ...[[32, 49], [111, 129]].map(([a, b]) => ['block', { x: [a, b], z: [95.5, 100.5], y: [37, 41.5], side: [a + 6, a + 10], top: [a + 6, 59, b - 6, 62] }]), ...[[41, 48], [112, 119]].map(([a, b]) => ['block', { x: [a, b], z: [106, 112.5], y: [0, 25], side: [a + 1, a + 6] }]),
     ['gable', { x: [50, 110], roof: [49.5, 110.5], zf: 106, e: 67, t: 33, rise: 3.5, over: 3, lip: 3, y0: 28, side: [54, 60] }], ['block', { x: [48, 112], z: [88.5, 93.5], y: [46, 50.5], side: [62, 66], top: [60, 44, 100, 47] }], ...barrel(24, 94)];
+// the round Pokemon Center: a plinth, a ring of glass and pillars, a wide dark roof and half a ball on top of it
+const dish = (() => { const o = (a, b) => oval(56, 88, a, b, 44), p = { squash: .708, z: 88, back: [22, 46], trim: .02 }; return [['pile', { ...p, stack: [[o(40, 24), 0, 6], [o(40, 24), 3, 6]], top: .95 }], ['pile', { ...p, open: true, stack: [[o(37, 20), 3, 1], [o(37, 20), 31, 6]] }],
+  ['pile', { ...p, back: [18, 38], edge: -.05, blind: 9, stack: [[o(38, 22), 29, 6], [o(40, 24), 30, 6], [o(40, 24), 32, 6], [o(23, 14), 35, 6]] }], ['pile', { ...p, skin: [46, 36, 18, 8], edge: -.12, blind: 9, stack: [[18.5, 34], [20, 43], [18.9, 50], [15.4, 56], [10, 60], [5, 61.7], [1, 62.2]].map(([a, y]) => [o(a, a * .8), y, 6]) }]]; })();
+// the green shop: a white frame round its dark roof, and a sign board across the front
+const greenMart = [['gable', { x: [17, 79], roof: [16.5, 79.5], zf: 94, e: 63, t: 32, rise: 5, over: 1, lip: 4, side: [64, 70] }], ['block', { x: [19, 77], z: [92, 96.5], y: [18.5, 31.5], side: [70, 74], top: [30, 64, 70, 66] }]];
+// The temple town. beam: a long white beam that runs north, x its left edge, rows r0..r1 of the drawing its top, from height y down to lo
+const beam = (x, z0, z1, y, lo, r0, r1, o) => { const a = x, b = x + 15, m = y - 3, c = x + 3, d = x + 12; return ['flat', { ...o, faces: [[[[c, y, z0], [d, y, z0], [d, y, z1], [c, y, z1]], [[c, r0], [d, r0], [d, r1], [c, r1]], 1.05],
+  [[[c, y, z0], [c, y, z1], [a, m, z1], [a, m, z0]], [[c, r0], [c, r1], [a, r1], [a, r0]], .95], [[[d, y, z1], [d, y, z0], [b, m, z0], [b, m, z1]], [[d, r1], [d, r0], [b, r0], [b, r1]], 1], [[[a, m, z0], [a, m, z1], [a, lo, z1], [a, lo, z0]], [[a + 1, r0], [a + 1, r1], [a + 2, r1], [a + 2, r0]], .78], [[[b, m, z1], [b, m, z0], [b, lo, z0], [b, lo, z1]], [[b - 1, r1], [b - 1, r0], [b - 2, r0], [b - 2, r1]], .84],
+  [[[c, y, z1], [d, y, z1], [b, m, z1], [a, m, z1]], [[c, r1], [d, r1], [b, r1 + 3], [a, r1 + 3]], .98], [[[a, m, z1], [b, m, z1], [b, lo, z1], [a, lo, z1]], [[a, r1 + 3], [b, r1 + 3], [b, r1 + 6], [a, r1 + 6]], .98], [[[d, y, z0], [c, y, z0], [a, m, z0], [b, m, z0]], [[d, r1], [c, r1], [a, r1 + 3], [b, r1 + 3]], .72], [[[b, m, z0], [a, m, z0], [a, lo, z0], [b, lo, z0]], [[b, r1 + 3], [a, r1 + 3], [a, r1 + 6], [b, r1 + 6]], .7], [[[a, lo, z0], [b, lo, z0], [b, lo, z1], [a, lo, z1]], [[c, r1 + 5], [d, r1 + 5], [d, r1 + 6], [c, r1 + 6]], .5]] }]; };
+const post = (x, z, d = 0, o) => ['pile', { ...o, back: [x + 2, x + 13], trim: .04, stack: [[7.6, 0], [7.6, 3], [7, 4], [7.3, 15], [7, 27], [7.6, 28], [7.6, 31]].map(([r, y]) => [oval(x + 7.5, z - 7.6, r, r, 20), y, d]) }];
+const lion = (x, z) => [['block', { x: [x + 1, x + 15], z: [z + 2, z + 15], y: [0, 15], side: [x + 1, x + 4], top: [x + 2, z + 1, x + 14, z + 3] }], ['statue', { rect: [x + 1, z - 17, x + 15, z], paper: [[x + 2, z - 24, 11, 6]], z: z + 9, y: 15, deep: 6, round: .9, seated: true, both: true, plain: [x + 8, z - 6] }]];
+// a row of rooms under one flat roof, a beam over every post; lions: the posts with a beast before them
+const temple = (z, t, xs, lions = [], skip = -1) => { const a = xs[0] + 2, b = xs.at(-1) + 13, w = [xs[0] + 17, xs[0] + 25]; const mended = lions.flatMap(x => [[x, z - 16, 16, 11, x, z - 27], [x, z - 5, 16, 6, x, z - 27]]); return [['block', { x: [a, b], z: [t + 37, z - 3], y: [0, 30], side: w, top: null }], ['block', { x: [a - 1, b + 1], z: [t + 35, z - 2.5], y: [30, 32], side: [xs[0] + 20, xs[0] + 28], top: [a + 16, t + 4, b - 15, z - 34] }],
+  ...xs.filter(x => x !== skip).flatMap(x => { const l = lions.includes(x), fix = l ? { fix: mended } : {}; return [post(x, z, 0, fix), post(x, t + 50, z - t - 50, fix), beam(x, t + 32, z + .5, 36, 30, t, z - 35), ...(l ? lion(x, z) : [])]; })]; };
+// two bent beams across a path, rungs between them and half rounds below the front one. rows a and b: the tops of the two beams
+const bower = (x0, x1, a, b, rungs, bells, o = {}) => { const Y = 38, X = [x0, x0 + 11, x1 - 11, x1], D = [11, 0, 0, 11], span = r => { const z = r + 2 + Y, F = []; for (let i = 0; i < 3; i++) { const [p, q] = [X[i], X[i + 1]], [u, v] = [Y - D[i], Y - D[i + 1]], P = [[p, u, z], [q, v, z], [q, v - 7, z], [p, u - 7, z]], uv = P.map(h => [h[0], h[2] - h[1]]); F.push([P, uv, 1], [[[q, v, z - 6], [p, u, z - 6], [p, u - 7, z - 6], [q, v - 7, z - 6]], [uv[1], uv[0], uv[3], uv[2]], .74], [[[p, u, z - 6], [q, v, z - 6], [q, v, z], [p, u, z]], [[p, r + D[i]], [q, r + D[i + 1]], [q, r + 2 + D[i + 1]], [p, r + 2 + D[i]]], 1.05], [[[p, u - 7, z], [q, v - 7, z], [q, v - 7, z - 6], [p, u - 7, z - 6]], [uv[3], uv[2], uv[2], uv[3]], .5]); } for (const [p, s] of [[x0, .78], [x1, .84]]) { const f = p === x0 ? [z - 6, z] : [z, z - 6]; F.push([[[p, Y - 11, f[0]], [p, Y - 11, f[1]], [p, Y - 18, f[1]], [p, Y - 18, f[0]]], [[p === x0 ? p + 1 : p - 2, r + 13], [p === x0 ? p + 2 : p - 1, r + 13], [p === x0 ? p + 2 : p - 1, r + 19], [p === x0 ? p + 1 : p - 2, r + 19]], s]); } return ['flat', { ...o, faces: F }]; };
+  return [span(a), span(b), ...rungs.map(x => ['block', { ...o, x: [x, x + 3], z: [a + 40, b + 34], y: [33, 36], side: [x, x + 1], top: [x, a + 10, x + 3, b - 2] }]), ...bells.map(x => ['badge', { ...o, z: b + 2 + Y - 1, back: b + Y - 3, pts: Array.from({ length: 9 }, (_, i) => [x + Math.cos(i / 8 * Math.PI) * 6, b + 8 + Math.sin(i / 8 * Math.PI) * 6]), edge: [x, b + 11] }])]; };
+const slope = { tilt: [32, 192] };
+// a market stall: a cloth over a frame on four legs; crates of fruit
+const stall = (x0, x1, t, z) => { const y = z - t - 16; return [['block', { x: [x0, x1], z: [z - 16, z], y: [y - 8, y], side: [x0 + 4, x0 + 12], top: null }], ['flat', { faces: [[[[x0, y, z - 16], [x1, y, z - 16], [x1, y, z], [x0, y, z]], [[x0, t], [x1, t], [x1, t + 16], [x0, t + 16]], 1.04], [[[x0, y - 7, z], [x1, y - 7, z], [x1, y - 7, z - 16], [x0, y - 7, z - 16]], [[x0 + 8, t + 18], [x0 + 9, t + 18], [x0 + 9, t + 19], [x0 + 8, t + 19]], .6]] }], ...[x0 + .5, x1 - 4.5].flatMap(x => [z - .5, z - 11.5].map(Z => ['block', { x: [x, x + 4], z: [Z - 4, Z], y: [0, y - 7], skin: [x + .5, z - 12, 3, 10] }]))]; };
+const crates = (x, z, d = 24) => [['block', { x: [x + .5, x + 15.5], z: [z - d, z], y: [0, 8], side: [x + 2, x + 8] }]];
+// a striped awning over a pier
+const awning = t => [['block', { x: [16.5, 63.5], z: [t + 15, t + 33], y: [12, 15], side: [18, 30], top: [17, t, 63, t + 18] }], ['flat', { faces: [[[[16, 12, t + 33], [64, 12, t + 33], [64, 12, t + 15], [16, 12, t + 15]], [[20, t + 18], [21, t + 18], [21, t + 19], [20, t + 19]], .6]] }], ...[17, 60].flatMap(x => [t + 18, t + 32].map(z => ['block', { x: [x, x + 3], z: [z - 3, z], y: [0, 12], skin: [x, t + 21, 3, 10], top: null }]))];
+// a field of ripe grain, in rows
+const grain = (x0, x1, t, z) => { const F = [], R = r => Math.min(z - 1, r); for (let r = t; r < z - 7; r += 8) { const Z = r + 8; F.push([[[x0, 11, Z + 4], [x1, 11, Z + 4], [x1, 4, Z + 8], [x0, 4, Z + 8]], [[x0, r + 1], [x1, r + 1], [x1, R(r + 8)], [x0, R(r + 8)]], 1.02], [[[x1, 11, Z + 4], [x0, 11, Z + 4], [x0, 4, Z], [x1, 4, Z]], [[x1, r + 1], [x0, r + 1], [x0, r + 7], [x1, r + 7]], .84]); for (const [x, s] of [[x1, .84], [x0, .77]]) { const u = x === x1 ? x - 9 : x + 1, [a, c] = x === x1 ? [Z + 8, Z] : [Z, Z + 8]; F.push([[[x, 11, Z + 4], [x, 11, Z + 4], [x, 0, c], [x, 0, a]], [[u + 4, r], [u + 4, r], [u + 8, r + 7], [u, r + 7]], s]); } } const e = z + 0; F.push([[[x0, 4, e], [x1, 4, e], [x1, 0, e], [x0, 0, e]], [[x0, z - 5], [x1, z - 5], [x1, z - 1], [x0, z - 1]], .92]); return [['flat', { faces: F }]]; };
+const surf = (d, t) => [['prow', { pts: [[16, 93 + d], [56, 66 + d], [96, 93 + d]], zf: 110 + d, zb: 80 + d, side: [22, 34], back: [20, 97 + d, 16, 10] }]];
 export const BUILDINGS = {
   // the old town: shop, Pokemon Center, eating houses, the inn with two roofs, the gate
-  'urdjlt': { at: [-1, -2], size: [7, 7], clear: [[1, 0, 6, 6]], parts: [...clinic(17, 79, 95, 19, 34, 48, { y: 17, plate: [[33, 69], [36, 66.5], [60, 66.5], [63, 69], [63, 74], [61, 76], [35, 76], [33, 74]], r: 71, a: 8.5, b: 8.5, edge: [35, 73] }, [[40, 47.5], [64.5, 72]], [41, 77, 5, 18]), ...barrel(88, 78)] },
-  '19k89vr': { at: [-1, -2], size: [8, 8], clear: [[1, 1, 7, 7]], parts: [...clinic(33, 111, 111, 26, 43, 72, { y: 17, plate: [[57, 86], [60, 83.5], [84, 83.5], [87, 86], [87, 92], [85, 94], [59, 94], [57, 92]], r: 87, a: 9, b: 9.5, edge: [60, 91] }, [[56, 63.5], [80.5, 88]], [57, 97, 5, 14]), ...barrel(24, 110)] },
+  'urdjlt': { ...aMart([[88, 78]]), lawn: [2, 1] },
+  '19k89vr': aCenter([[24, 110]]),
   'qdn2a3': { at: [-1, -2], size: [7, 7], clear: [[1, 1, 6, 6]], parts: eatery(88, 78) },
   '1sc0m18': { at: [-1, -2], size: [7, 7], clear: [[1, 1, 6, 6]], parts: eatery(88, 94) },
   '13u99se': { at: [-2, -2], size: [9, 8], clear: [[1, 2, 8, 7]], parts: bigeatery },
@@ -166,9 +211,110 @@ export const BUILDINGS = {
   'c6fay1': { at: [-1, -2], size: [9, 10], clear: [[1, 2, 8, 9]], parts: [...inn(143, 78, 84), ['block', { x: [17, 31], z: [139.5, 142], y: [2, 14], side: [18, 20] }], ...[19, 28].map(x => ['block', { x: [x, x + 2], z: [140, 142], y: [0, 2], side: [x, x + 2] }]), log(123.5, 141.5)] },
   '17kc9x5': { at: [-1, -1], size: [9, 15], lawn: [7, 14], clear: [[1, 1, 8, 14]], parts: [...inn(223, 62, 68), log(20, 221.5), log(123.5, 221.5)] },
   'zio4pi': { at: [-2, -5], size: [9, 9], yard: [4, 8], lawn: [4, 8], clear: [[1, 1, 8, 8]], parts: [['block', { x: [32, 112], z: [54, 127], y: [0, 30], side: [33, 39], top: null }], ['pile', { trim: .01, edge: -.1, blind: 1, stack: [[cutbox(17, 127, 46, 131, .1, .1), 29], [cutbox(27, 117, 55, 122, .1, .1), 34]] }], under(17, 127, 29, 46, 131, 101.2), ...lanterns(127), log(20, 125.5), log(124, 125.5)] },
+  // the same houses in other towns
+  '14u9456': aGym(),
+  '1j1ze2i': aGym(),
+  '1lit4yh': aGym(),
+  '1vxsmts': aGym(),
+  '302j73': aGym(),
+  '3c48qh': aGym(),
+  '19yisg1': aMart(),
+  '1wucphs': aMart(),
+  '2q8io0': aMart([[88, 78]]),
+  '8te6pm': aMart(),
+  'wcukw7': aMart(),
+  '18pt9y4': aMart([], -3),
+  'm1l0br': aCenter([[24, 110], [120, 110]]),
+  '1ii2zxe': aCenter([], -2),
+  'w5bhd6': aCenter([], -2, -3),
+  '1avdm3d': aShed(32, 128, [24, 128], [25, 128]),
+  '1h5k2ld': aShed(32, 128, [24, 128], [25, 128]),
+  'ztem09': aShed(32, 128, [24, 128], [25, 128]),
+  'ztd8pb': aShed(32, 128, [24, 128], [25, 128], [[48, 80, 112], 9, 16]),
+  '1d9298q': aShed(32, 128, [24, 128], [25, 128], [[48, 80, 112], 9, 16]),
+  '19zef6y': aShed(32, 128, [24, 128], [25, 128], [[48, 80, 112], 9, 16]),
+  'ebzrgw': aShed(32, 128, [24, 128], [25, 128], [[48, 80, 112], 9, 16]),
+  '1vvpmzw': aShed(16, 112, [112], [112]),
+  '17kxb1b': aShed(16, 144, [144], [], [[32, 64, 96, 128], 9, 16]),
+  '1vz1hqy': aShed(32, 160, [160], [25, 160], [[48, 80, 112, 144], 9, 16]),
+  's76tca': aShed(32, 160, [24, 160], [25, 160], [[48, 80, 112, 144], 9, 16]),
+  'kglozq': aShed(16, 160, [8], [], [[48, 96, 144], 14, -24]),
+  '10ou7mq': at(-1, -2, 7, 7, [1, 1, 6, 6], eatery(), { lawn: [3, 6] }),
+  '13rn9hf': at(-1, -2, 9, 7, [1, 2, 7, 6], eatery(0, 0, 32)),
+  '1re52iv': at(-1, -2, 9, 11, [1, 2, 8, 10], [...inn(159, 78, 84), log(20, 157.5), log(124, 157.5)]),
+  'qt6dii': at(-1, -2, 9, 10, [1, 2, 8, 9], [...inn(143, 78, 84), log(20, 141.5), log(124, 141.5)]),
+  'q9jrh8': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  'huszlq': at(-1, -2, 6, 7, [1, 2, 5, 6], greenMart),
+  '1eg0rpc': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  '1pklrot': at(-1, -2, 7, 8, [1, 2, 5, 7], dish.map(([k, p], i) => [k, i ? p : { ...p, fix: [[80, 32, 16, 80, 16, 32, 1]] }])),
+  '1q3dy15': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  '1sna9hc': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  '1snv3fz': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  '1v4fg68': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  '1yki3ga': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  '1ykithv': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  '4gywe4': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  '5068da': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  '51d6s0': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  '5y9vuh': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  '8w9nmd': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  'giqqhg': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  'ia4gh': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  'k28pxl': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  'qifs7d': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  'y41elq': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  '1d5q1l4': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  '2rs585': at(-1, -2, 7, 8, [1, 2, 6, 7], dish),
+  '1j1pvao': at(-1, -2, 6, 7, [1, 2, 5, 6], greenMart),
+  '1r5nbre': at(-1, -3, 6, 7, [1, 2, 5, 6], greenMart),
+  '6oqgwk': at(-1, -3, 6, 7, [1, 2, 5, 6], greenMart),
+  'fxsbc0': aCenter([], -2),
+  'o5db4l': aCenter([], -2),
+  'sk7n5e': aCenter([], -2),
+  '1hgrsgr': aCenter([], -2),
+  '1d3v3x4': { ...aCenter([], -2), lawn: [1, 3] },
+  '15tid79': aCenter([], -2),
+  'jgy5pm': aCenter([], -2, -3),
+  'y3ckxx': at(-1, -2, 8, 7, [1, 2, 7, 7], temple(97, 20, [16, 64, 96])),
+  'g8hfl1': at(-1, -2, 8, 7, [1, 2, 7, 7], temple(97, 20, [16, 48, 96])),
+  'z2tgeu': at(-1, -2, 6, 9, [1, 3, 5, 8], temple(113, 36, [16, 64], [64])),
+  'iz06k0': at(-1, -2, 12, 9, [1, 3, 11, 8], temple(113, 36, [16, 64, 112, 160], [16])),
+  'f9ilte': { at: [-1, -2], size: [22, 10], zone: [1, 2, 20, 7], clear: [[1, 3, 11, 9], [14, 3, 21, 9], [11, 3, 14, 6, 12, 7]], parts: [...temple(129, 36, [16, 64, 112, 160], [160]), ...temple(129, 36, [224, 272, 320], [224]), ...bower(172, 228, 52, 76, [189, 205], [199])] },
+  '1lae3xz': { at: [-1, -2], size: [22, 9], zone: [1, 2, 20, 6], clear: [[1, 3, 5, 8], [11, 3, 21, 8], [5, 2, 11, 5, 7, 6]], parts: [...temple(113, 36, [16, 64], [16, 64]), ...temple(113, 36, [176, 224, 272, 320], [176, 320]), ...bower(76, 180, 36, 60, [93, 109, 125, 142, 158], [104, 120, 136, 152])] },
+  '13ty740': at(-1, -2, 6, 14, [1, 2, 5, 13], temple(193, 20, [16, 64], [16, 64])),
+  '135awov': { at: [-1, -2], size: [9, 15], clear: [[1, 2, 8, 14, 4, 13]], ramp: [1, 2, 8, 12], parts: [...[16, 112].flatMap(x => [beam(x, 68, 225.5, 36, 30, 36, 190, slope), post(x, 225), ...[178, 130, 84].map(z => post(x, z, 225 - z, slope))]), ...[52, 100, 148].flatMap(r => bower(28, 116, r, r + 24, [47, 63, 79, 95], [55, 71, 87], slope))] },
+  'jruy9y': { at: [-1, -2], size: [22, 22], clear: [[1, 2, 5, 13], [5, 2, 8, 8], [14, 2, 17, 8], [17, 2, 21, 22], [8, 2, 14, 5, 10, 8]], parts: [...temple(193, 36, [16, 64]), ...temple(113, 36, [64, 112], [], 64), ...temple(113, 36, [224, 272], [224], 272), ...temple(337, 36, [272, 320]), ...bower(123, 229, 36, 60, [141, 158, 174, 190, 206], [152, 168, 184, 200])] },
+  '1347eri': { at: [-1, -2], size: [22, 27], clear: [[1, 2, 4, 17], [4, 2, 6, 8], [9, 2, 18, 8], [18, 2, 21, 26], [1, 20, 12, 26], [15, 20, 18, 26], [6, 2, 9, 5, 7, 7], [12, 20, 15, 23, 13, 24]], parts: [...temple(257, 36, [16, 48]), ...temple(113, 36, [48, 80], [80], 48), ...temple(113, 36, [144, 192, 240, 288], [], 288), ...temple(401, 36, [288, 320]), ...temple(401, 324, [16, 64, 80, 128, 176], [176]), ...temple(401, 324, [240, 288], [], 288), ...bower(92, 148, 36, 60, [109, 126], [119]), ...bower(188, 244, 324, 348, [205, 221], [215])] },
+  // a basin of stone
+  'qh1g69': at(-1, -1, 5, 5, [1, 1, 4, 4], [['block', { x: [19, 61], z: [36, 64], y: [0, 20], side: [20, 30] }], ['pile', { stack: [[18, 15, 20], [18, 15, 22], [13, 11, 22], [9, 8, 15]].map(([a, c, y]) => [oval(40, 50, a, c, 28), y]) }]]),
+  // the tower of the temple: three roofs, the last one a pyramid with a golden spire
+  '4ull1f': at(-1, -2, 9, 16, [1, 2, 8, 15], [['block', { x: [32, 112], z: [85, 223], y: [0, 30], side: [49, 55], top: null }],
+    ...[[29, 227, 77], [51, 217, 87]].flatMap(([y, f, k]) => [['pile', { trim: .01, edge: -.1, blind: 1, open: true, stack: [[cutbox(17, 127, k, f, .1, .1), y], [cutbox(32, 112, k + 15, f - 13, .1, .1), y + 9]] }], under(17, 127, y, k, f, f - y - 1), ['block', { x: [32, 112], z: [k + 15, f - 13], y: [y + 8, y + 22], side: [44, 66], top: null }]]),
+    ['pile', { fix: [[66, 20, 12, 36, 52, 20]], trim: .01, edge: -.1, blind: 1, stack: [[cutbox(17, 127, 97, 207, .1, .1), 73], [cutbox(71.5, 72.5, 151, 152, .1, .1), 97.5]] }], under(17, 127, 73, 97, 207, 133.2), ['pile', { back: [70, 74], stack: [[4, 96], [4, 98], [2.6, 99], [2.6, 115], [1.6, 116], [1.2, 130], [.2, 132]].map(([r, y]) => [oval(72, 151.5, r, r, 12), y]) }], ...barrel(40, 238), ...barrel(104, 238)]),
+  'wt6ijj': at(-1, -2, 9, 11, [1, 2, 8, 10], [...inn(143, 78, 84), ...barrel(40, 158), ...barrel(104, 158)]),
+  '1yrkqo0': { ...at(-1, -2, 10, 7, [], grain(16, 128, 48, 96)), clear: [], level: true },
+  '7a60mc': { ...at(-1, -2, 10, 7, [], grain(16, 128, 32, 80)), clear: [], level: true },
+  'afcd9i': at(-1, -2, 5, 9, [1, 2, 4, 8, 2, 5], [...awning(44), ...awning(108)]),
+  '1pedw11': at(-1, -1, 5, 5, [1, 1, 4, 3, 2, 3], awning(28)),
+  '1xh67em': { at: [0, 0], size: [1, 1], level: true, parts: [] },
+  '14r6yo': at(-1, -2, 7, 6, [1, 2, 6, 5], [...stall(32, 96, 41, 78), ...barrel(24, 78)]),
+  '1rg4afm': at(-1, -2, 8, 6, [1, 2, 7, 5], [...stall(32, 96, 41, 78), ...barrel(104, 78), ...crates(16, 72)]),
+  '2c33b9': at(-1, -2, 8, 6, [1, 2, 7, 5], [...stall(32, 96, 41, 78), ...barrel(24, 78), ...crates(96, 72), ...crates(64, 78, 7)]),
+  'hfo2ia': at(-1, -2, 9, 8, [1, 2, 8, 7], [...center([120, 110]), ...crates(16, 104)]),
+  '1til9vj': at(-1, -2, 9, 9, [1, 2, 8, 8], [['gable', { fix: [[32, 102, 16, 9, 16, 102], [96, 102, 16, 9, 112, 102]], x: [17, 127], roof: [16.5, 127.5], zf: 111, e: 81, t: 40, rise: 5, over: 1, lip: 4, side: [20, 28] }], ['block', { x: [56, 88], z: [106, 113], y: [0, 24], side: [57, 60] }], ...barrel(40, 126), ...barrel(104, 126)]),
+  '1jocyk9': at(-1, -2, 7, 8, [1, 2, 6, 7], surf(0)), '11h1koz': at(-1, -2, 7, 6, [1, 1, 6, 5], surf(-32)),
+  'nd24ws': at(-1, -2, 9, 8, [1, 2, 8, 8], [['gable', { x: [17, 127], roof: [16, 128], zf: 111, e: 79, t: 34, rise: 12, over: 1, lip: 3, side: [19, 29] }], ['block', { x: [57, 88], z: [108, 119], y: [17, 21], side: [58, 62], top: [58, 84, 87, 97] }], ...[57, 82].map(x => ['block', { x: [x, x + 6], z: [113, 119], y: [0, 17], side: [x, x + 5] }])]),
+  'apeyhk': at(-1, -2, 5, 7, [1, 2, 4, 6], [['block', { x: [17, 63], z: [50, 94], y: [0, 10], side: [18, 32] }]]),
+  'p03kqo': at(-1, -2, 7, 7, [1, 2, 6, 5], [['relief', { rect: [18, 35, 94, 90], paper: [[14, 30, 8, 60], [44, 82, 24, 8], [30, 30, 50, 4]], h: 3 }], ['pile', { stack: [[25, 18, 0], [25, 18, 2], [24, 17, 9]].map(([a, c, y]) => [oval(56, 63, a, c, 30), y]) }]]),
+  'ndljxg': at(-1, -2, 4, 6, [1, 3, 3, 5], [['prow', { pts: [[10, 62], [28.5, 46], [47, 61]], zf: 79, zb: 57, side: [11, 17], back: [34, 69, 12, 8] }], ['block', { x: [12, 48], z: [30, 57], y: [0, 15.9], side: [1, 9], top: [4, 2, 40, 22] }]]),
+  '1g492lk': at(-1, -2, 8, 11, [1, 5, 7, 10], [['prow', { pts: [[16, 128], [17, 118], [21, 109], [27, 102], [34, 97.5], [40, 96], [46, 97.5], [53, 102], [59, 109], [63, 118], [64, 128]], zf: 158, zb: 136, side: [18, 26], back: [20, 132, 10, 20] }], ['gable', { x: [63, 111], roof: [64, 112], zf: 158, e: 128, t: 96, rise: 5, over: 0, lip: 3, side: [98, 108] }], ['statue', { rect: [20, 33, 60, 76], paper: [[2, 31, 24, 12], [50, 31, 20, 12], [2, 40, 14, 40], [64, 44, 12, 14], [20, 2, 30, 26], [18, 64, 4, 10]], z: 137, y: 58, deep: 7, both: true, plain: [34, 66] }]]),
+  '9gqtkt': at(-1, -2, 11, 13, [1, 5, 10, 12], [['prow', { pts: [[26, 150], [28, 140], [33, 131], [41, 124], [50, 121], [56, 120.5], [62, 121], [71, 124], [79, 131], [84, 140], [86, 150]], zf: 187, zb: 147, side: [27, 31], back: [68, 138, 8, 8] }], ['block', { x: [86, 160], z: [146, 174], y: [0, 74], side: [90, 100], top: [90, 92, 158, 100] }], ['statue', { rect: [42, 40, 72, 79], paper: [[2, 40, 30, 40], [84, 40, 30, 36]], z: 160, y: 62, deep: 6, both: true, plain: [56, 72] }]]),
+  // lava lies level
+  '6cy5ku': { at: [0, 0], size: [1, 1], level: true, parts: [] }, 'ija3ov': { at: [0, 0], size: [1, 1], level: true, parts: [] },
+  'krggnm': at(-1, -2, 9, 10, [1, 2, 7, 8], [['gable', { x: [17, 111], roof: [16.5, 111.5], zf: 127, e: 97, t: 41, rise: 12, over: 1, lip: 4, side: [20, 28] }], ['block', { x: [40, 72], z: [122, 129], y: [0, 25], side: [41, 44] }]]),
+  'nu1abc': at(-1, -2, 9, 8, [1, 2, 8, 7], [['block', { x: [17, 126], z: [72, 111], y: [0, 31], side: [20, 32], top: [22, 50, 92, 72] }], ['block', { x: [17, 126], z: [71, 112], y: [29, 33], side: [20, 32], top: [17, 40, 126, 76] }], ['block', { x: [97, 116], z: [90, 101], y: [33, 41], side: [101, 106], top: [98, 42, 115, 52] }]]),
   // the gym, and the halls under a sheet roof with boxes on their sides
-  '12g15h3': { at: [-1, -2], size: [10, 8], clear: [[1, 2, 8, 7]], parts: [['pile', { skin: [87, 80, 20, 23], edge: -.5, open: true, stack: [[cutbox(18, 126, 62, 103, 4, 1), 0], [cutbox(18, 126, 62, 103, 4, 1), 25]] }], ['pile', { trim: .005, light: 1.03, stack: [[cutbox(16.5, 127.5, 60, 104.5, 1, 1), 25], [cutbox(22.5, 121.5, 62.5, 102, .1, .1), 28.5]] }], ['flat', { faces: [[[[16.5, 25, 60], [127.5, 25, 60], [127.5, 25, 104.5], [16.5, 25, 104.5]], [[60, 78.2], [61, 78.2], [61, 78.7], [60, 78.7]], .6]] }],
-    ['pile', { skin: [59, 97, 4, 13], edge: -.5, top: 1, stack: [[cutbox(58.5, 85.5, 102, 111, 3, .1), 0], [cutbox(58.5, 85.5, 102, 111, 3, .1), 15]] }], ['block', { x: [58, 86], z: [102, 108.5], y: [13, 28.5], side: [59, 62], top: [60, 81, 84, 83] }], ['block', { x: [97, 111], z: [114, 116.5], y: [1, 15], side: [98, 100], top: null }], ['badge', { z: 116.5, back: 114, pts: [[97, 103], [99, 99.5], [102, 97.5], [106, 97.5], [109, 99.5], [111, 103]], edge: [98, 104] }], ...[98, 107.5].map(x => ['block', { x: [x, x + 2.5], z: [114, 116.5], y: [0, 1.5], side: [x, x + 2] }])] },
+  '12g15h3': aGym(),
   '1xhr1e5': { at: [-1, -2], size: [8, 7], clear: [[1, 2, 8, 7]], parts: shed(32, 128, 111, [24, 128], [25, 128]) },
   '1gydish': { at: [-1, -2], size: [8, 7], clear: [[1, 2, 8, 7]], parts: shed(32, 128, 111, [24, 128], [25, 128]) },
   'bt0av': { at: [-2, -3], size: [9, 9], clear: [[2, 3, 8, 8]], parts: shed(32, 128, 127, [], []) },
@@ -216,6 +362,10 @@ export const BUILDINGS = {
 };
 export const printOf = (c, W, look, rgb) => { let h = 7; for (const i of c.cells) { const p = look(i); h = (Math.imul(h, 31) + ((i / W | 0) - c.y0) * 50 + i % W - c.x0) | 0; for (let k = 0; k < 256; k += 5) h = (Math.imul(h, 31) + rgb[p[k]]) | 0; } return (h >>> 0).toString(36); };
 const mend = (pic, w, fix) => { const o = pic.slice(); for (const [x, y, c, r, sx, sy, flip] of fix) for (let j = 0; j < r; j++) for (let i = 0; i < c; i++) o[(y + j) * w + x + i] = pic[(sy + j) * w + (flip ? sx - i : sx + i)]; return o; };
-export function raise(b, pic, store, put) {
+export function raise(b, pic, room, put, fall = 0) {
+  // every picture, repaired or not, goes into the atlas once
+  const had = new Map(), mends = new Map(), store = (px, w, h) => { const k = w + ':' + h + ':' + px.join(); if (!had.has(k)) had.set(k, room(px, w, h)); return had.get(k); }, fixed = f => { const k = JSON.stringify(f); if (!mends.has(k)) mends.set(k, mend(pic, W, f)); return mends.get(k); };
   const W = b.size[0] * 16, H = b.size[1] * 16, out = (P, uv, s) => put(P.map(p => [p[0] / 16, p[1] / 16, p[2] / 16]), uv, s), m = new Mass(pic, W, H, store, out); if (!m.q) return false;
-  for (const [k, p] of b.parts) { const own = p.fix ? new Mass(mend(pic, W, p.fix), W, H, store, out) : m; if (own.q) KIND[k](own, p); } return true; }
+  // what stands on a slope goes down with it, from its southern end to its northern one
+  const lean = ([z0, z1]) => (P, uv, s) => out(P.map(([x, y, z]) => [x, y + Math.max(0, Math.min(1, (z1 - z) / (z1 - z0))) * fall, z]), uv, s);
+  for (const [k, p] of b.parts) { const go = p.tilt ? lean(p.tilt) : out, own = p.fix || p.tilt ? new Mass(p.fix ? fixed(p.fix) : pic, W, H, store, go) : m; if (own.q) KIND[k](own, p); } return true; }
