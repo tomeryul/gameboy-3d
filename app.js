@@ -1,5 +1,6 @@
 import { start } from './emu.js';
 import { World } from './world.js';
+import { Neighbours, part, banks } from './near.js';
 import { Renderer } from './render.js';
 import * as shelf from './save.js';
 import { controls } from './pad.js';
@@ -19,7 +20,7 @@ async function boot(bytes, rec, saves) {
   try {
     wake();
     const next = await start(rom, rec?.sav, audio ? audio.sampleRate : 48000), whole = !!rec?.state && !!next.setState(rec.state);
-    emu = next; world = new World(emu); built = -1; miss = 99; begin(rec, saves || await shelf.list(id));
+    emu = next; world = new World(emu); near?.stop(); world.near = near = new Neighbours(rom); built = -1; miss = 99; begin(rec, saves || await shelf.list(id));
     if (!gl) try { gl = new Renderer($('gl')); } catch { want3d = false; $('t3').hidden = $('eyes').hidden = true; }
     let v = view; try { v = localStorage.getItem('view') || v; } catch {} setView(v);
     $('home').hidden = true; $('play').hidden = false; $('msg').textContent = ''; size();
@@ -87,10 +88,18 @@ function sound() {
   const s = new Int16Array(emu.memory.buffer, emu.abufptr(), n * 2), b = audio.createBuffer(2, n, audio.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = s[i * 2 + c] / 32768; }
   const q = audio.createBufferSource(); q.buffer = b; q.connect(audio.destination); if (playAt < audio.currentTime + .01 || playAt > audio.currentTime + .3) playAt = audio.currentTime + .06; q.start(playAt); playAt += n / audio.sampleRate;
 }
+// the map on screen and the ones around it, each on its own land
+let near = null, land = null, laid = -1, stood = '', beside = [];
+function cut() {
+  const L = near?.list ?? []; laid = near?.version ?? -1;
+  // stepping over the border: the land next door may count its heights from elsewhere, and the camera must not notice
+  if (near && near.here !== stood) { const n = beside.find(n => n.key === near.here); if (n && gl.gy !== undefined) gl.gy -= n.up; stood = near.here; } beside = L; if (!L.length) { gl.setWorld(land); gl.setNear([]); return; }
+  const own = near.owner(world); const mine = part(land, (x, z) => own(x, z) < 0), more = banks(world, L, own), all = new Float32Array(mine.verts.length + more.length); all.set(mine.verts); all.set(more, mine.verts.length); gl.setWorld({ ...mine, verts: all, count: all.length / 8 }); gl.setNear(L.map((n, i) => ({ ...n, mesh: part(n.o.mesh, (x, z) => own(x, z) === i, n.dx, n.dy) })));
+}
 export function paint() {
   let mode = '2d', sp;
   if (want3d && gl) {
-    if (world.track()) { miss = 0; follow(); if (built !== world.version) { gl.setWorld(world.mesh()); built = world.version; } } else miss++;
+    if (world.track()) { miss = 0; follow(); if (built !== world.version) { near?.look(world); const old = near && !near.asked.has(near.here) ? world.take(near.kept.get(near.here)) : null; land = old ?? (world.raw = world.mesh()); if (!world.map.outdoor) world.raw = null; near?.look(world); cut(); built = world.version; } else if (near) { near.look(world); if (near.version !== laid) cut(); } } else miss++;
     if (miss < 9 && world.cam && built === world.version && world.map) { sp = world.sprites(); const n = world.hud(hudBuf, sp.hud); menuOpen = n > 40 && world.menuCells > 12; if (n < 420 && gl.quads > 12) mode = '3d'; }
   }
   if (mode !== shown) { shown = mode; $('gl').hidden = $('hud').hidden = mode !== '3d'; $('flat').hidden = mode === '3d'; if (mode === '3d') size(); }
@@ -192,4 +201,4 @@ $('out').onclick = async () => {
   if (!dl) { $('note').textContent = 'הורדת קבצים לא זמינה בתצוגה הזו.'; return; }
   try { await dl.save({ filename: name, data }); $('note').textContent = 'קובץ השמירה מוכן.'; } catch (e) { $('note').textContent = e?.code === 'declined' ? 'ההורדה בוטלה.' : 'הקובץ לא נשמר.'; }
 };
-window.__t = { shelf, ses, keep, pad, get emu() { return emu; }, get world() { return world; }, get gl() { return gl; }, get shown() { return shown; }, get way() { return way; }, setEyes: v => setView(v ? 'eyes' : 'above'), setView, press(k) { keys = k; }, step(n = 1) { for (; n > 0; n--) emu.frame(steer(keys)); paint(); }, face: w => { face(w); gl.turn = gl.head; }, pause(v) { paused = v; }, paint };
+window.__t = { get near() { return near; }, shelf, ses, keep, pad, get emu() { return emu; }, get world() { return world; }, get gl() { return gl; }, get shown() { return shown; }, get way() { return way; }, setEyes: v => setView(v ? 'eyes' : 'above'), setView, press(k) { keys = k; }, step(n = 1) { for (; n > 0; n--) emu.frame(steer(keys)); paint(); }, face: w => { face(w); gl.turn = gl.head; }, pause(v) { paused = v; }, paint };

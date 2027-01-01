@@ -11,7 +11,7 @@ export class Figures {
   get(u8, f, b, s, w, h, lum, tag) {
     const key = f.src + ',' + b.src + ',' + s.src + ',' + tag; let m = this.cache.get(key); if (m) { this.cache.delete(key); this.cache.set(key, m); return m; }
     m = this.carve(this.picture(u8, f.src, w, h, f.flip), this.picture(u8, b.src, w, h, b.flip), this.picture(u8, s.src, w, h, s.flip), w, h, lum); this.cache.set(key, m);
-    if (this.cache.size > 140) { const k = this.cache.keys().next().value; const old = this.cache.get(k); old.drop?.(); old.a = null; old.live = false; this.cache.delete(k); } return m;
+    if (this.cache.size > 240) { const k = this.cache.keys().next().value; const old = this.cache.get(k); old.drop?.(); old.a = null; old.live = false; this.cache.delete(k); } return m;
   }
   // the long dark lines inside a drawing are folds, not paint: they take the colour beside them, one shade darker (+16); small dark spots are eyes and stay
   folds(p, w, h, lum) { const o = p.slice(), seen = new Uint8Array(w * h); for (let i = 0; i < p.length; i++) { if (seen[i] || !p[i] || lum[p[i]] > 24) continue; const L = [i]; seen[i] = 1; for (let n = 0; n < L.length; n++) { const x = L[n] % w, y = L[n] / w | 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const X = x + a, Y = y + b, k = Y * w + X; if (X < 0 || Y < 0 || X >= w || Y >= h || seen[k] || !p[k] || lum[p[k]] > 24) continue; seen[k] = 1; L.push(k); } }

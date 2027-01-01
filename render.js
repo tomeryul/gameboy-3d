@@ -40,7 +40,7 @@ export class Renderer {
     ['bg', 'atlas', 'obj', 'colors'].forEach((n, i) => gl.uniform1i(this.u[n], i));
     const tex = (unit, fmt, w, h, f, t) => { const x = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, x); gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST); for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE); return x; };
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    tex(0, gl.R8UI, 256, 256); tex(1, gl.R8UI, 2048, 2048); tex(2, gl.R8UI, 256, 256); tex(3, gl.RGBA8, 1024, 1);
+    this.tex = tex; this.own = [tex(0, gl.R8UI, 256, 256), tex(1, gl.R8UI, 2048, 2048), tex(2, gl.R8UI, 256, 256), tex(3, gl.RGBA8, 1024, 1)]; this.beside = [];
     const vao = () => { const a = gl.createVertexArray(), b = gl.createBuffer(); gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, b); [[0, 3, 0], [1, 2, 12], [2, 3, 20]].forEach(([l, n, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 32, o); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ib ??= gl.createBuffer()); return { a, b }; };
     this.figures = new Figures(); this.poses = new Map(); this.vao = vao; this.many = []; this.world = vao(); this.actors = vao(); this.quads = 0; this.cap = 0;
     this.tiles = [new Uint8Array(65536), new Uint8Array(65536)]; this.colors = new Uint8Array(4096); this.dyn = new Float32Array(32 * 4096);
@@ -49,12 +49,23 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
   }
   index(q) { if (q <= this.cap) return; const gl = this.gl; q = Math.ceil(q * 1.3) + 1024; const a = new Uint32Array(q * 6); for (let i = 0; i < q; i++) a.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, a, gl.STATIC_DRAW); this.cap = q; }
+  drop(many) { const gl = this.gl; for (const g of many) { gl.deleteVertexArray(g.a); gl.deleteBuffer(g.b); gl.deleteBuffer(g.o); } }
+  stand(inst, dx = 0, dy = 0, dz = 0) { const gl = this.gl; return (inst || []).filter(g => g.verts.length && g.pos.length).map(g => { const { a, b } = this.vao(); gl.bufferData(gl.ARRAY_BUFFER, g.verts, gl.STATIC_DRAW); const o = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, o); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 12, 0); gl.vertexAttribDivisor(3, 1); this.index(g.verts.length / 32); return { a, b, o, quads: g.verts.length / 32, pos: dx || dy || dz ? g.pos.map((v, i) => v + [dx, dy, dz][i % 3]) : g.pos, spin: !!g.spin, buf: new Float32Array(g.pos.length), n: 0 }; }); }
+  // the neighbouring maps: each has pictures and colours of its own
+  setNear(list) {
+    const gl = this.gl; for (const n of this.beside) { this.drop(n.many); gl.deleteVertexArray(n.a); gl.deleteBuffer(n.b); n.tx.forEach(t => gl.deleteTexture(t)); }
+    this.beside = list.map(({ mesh: m, o, dx, dy, up }) => {
+      const { a, b } = this.vao(); gl.bufferData(gl.ARRAY_BUFFER, m.verts, gl.STATIC_DRAW); const quads = m.count / 4; this.index(quads); const t0 = this.tex(0, gl.R8UI, 256, 256), px = new Uint8Array(65536); this.unpack(o.tiles, 0, px); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 256, gl.RED_INTEGER, gl.UNSIGNED_BYTE, px);
+      const t1 = this.tex(1, gl.R8UI, m.atlasW, m.rows); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.atlasW, m.rows, gl.RED_INTEGER, gl.UNSIGNED_BYTE, m.atlas); const t3 = this.tex(3, gl.RGBA8, 1024, 1);
+      return { a, b, quads, tx: [t0, t1, t3], col: new Uint8Array(4096).fill(255), rgb: o.rgb, ts: o.ts, x0: dx, z0: dy, x1: dx + o.W, z1: dy + o.H, dx, dy: up, dz: dy, many: this.stand(m.inst, dx, up, dy) }; });
+    this.bind(this.own); this.seen = null;
+  }
+  bind([bg, atlas, , colors]) { const gl = this.gl; [[0, bg], [1, atlas], [3, colors]].forEach(([u, t]) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); }); }
   setWorld(m) {
     const gl = this.gl; gl.bindVertexArray(this.world.a); gl.bindBuffer(gl.ARRAY_BUFFER, this.world.b); gl.bufferData(gl.ARRAY_BUFFER, m.verts, gl.STATIC_DRAW); this.quads = m.count / 4; this.index(this.quads);
 gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.atlasW || 1024, Math.min(m.atlasW || 1024, m.rows || 16), gl.RED_INTEGER, gl.UNSIGNED_BYTE, m.atlas);
     // repeated objects: one mesh each, drawn at many places
-    for (const g of this.many) { gl.deleteVertexArray(g.a); gl.deleteBuffer(g.b); gl.deleteBuffer(g.o); }
-    this.many = (m.inst || []).filter(g => g.verts.length && g.pos.length).map(g => { const { a, b } = this.vao(); gl.bufferData(gl.ARRAY_BUFFER, g.verts, gl.STATIC_DRAW); const o = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, o); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 12, 0); gl.vertexAttribDivisor(3, 1); this.index(g.verts.length / 32); return { a, b, o, quads: g.verts.length / 32, pos: g.pos, spin: !!g.spin, buf: new Float32Array(g.pos.length), n: 0 }; }); this.seen = null;
+    this.drop(this.many); this.many = this.stand(m.inst); this.seen = null;
   }
   unpack(src, off, out) { for (let t = 0; t < 1024; t++) { const X = (t & 31) * 8, Y = (t >> 5) * 8; for (let y = 0; y < 8; y++) { const d = (Y + y) * 256 + X, s = off + t * 32 + y * 4; for (let x = 0; x < 4; x++) { const b = src[s + x]; out[d + x * 2] = b & 15; out[d + x * 2 + 1] = b >> 4; } } } }
   draw(w, stand, pad) {
@@ -92,10 +103,19 @@ gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.atlasW
     // only the repeated objects inside the fog distance, refreshed when the camera has moved
     const reach = f1, here = `${Math.round(cx)},${Math.round(cz)},${Math.round(yaw * 6)},${Math.round(far3)},${Math.round(pitch * 8)},${fp}`;
     gl.uniform4f(this.u.move, 0, 0, 0, 1);
-    for (const g of this.many) {
+    const copies = many => { for (const g of many) {
       if (here !== this.seen) { let n = 0; for (let i = 0; i < g.pos.length; i += 3) { const dx = g.pos[i] - eye[0], dz = g.pos[i + 2] - eye[2], along = -(dx * sy + dz * cy); if (along < -3 || dx * dx + dz * dz > reach * reach || Math.abs(dx * cy - dz * sy) > 5 + along * (fp ? 1.3 : .75) * Math.max(.55, asp)) continue; g.buf[n * 3] = g.pos[i]; g.buf[n * 3 + 1] = g.pos[i + 1]; g.buf[n * 3 + 2] = g.pos[i + 2]; n++; } g.n = n; gl.bindBuffer(gl.ARRAY_BUFFER, g.o); gl.bufferData(gl.ARRAY_BUFFER, g.buf.subarray(0, n * 3), gl.DYNAMIC_DRAW); }
       if (g.n) { gl.uniform2f(this.u.spin, g.spin ? cy : 1, g.spin ? sy : 0); gl.bindVertexArray(g.a); gl.drawElementsInstanced(gl.TRIANGLES, g.quads * 6, gl.UNSIGNED_INT, 0, g.n); }
-    }
+    } };
+    copies(this.many);
+    // the maps next door, in the same light: what they share with this one has its live colours, the rest is dimmed by as much as the colours here are
+    for (const n of this.beside) {
+      // nothing of it in sight: too far, or all of it behind the camera
+      const gx = Math.max(n.x0 - eye[0], 0, eye[0] - n.x1), gz = Math.max(n.z0 - eye[2], 0, eye[2] - n.z1), ahead = Math.max(...[[n.x0, n.z0], [n.x1, n.z0], [n.x0, n.z1], [n.x1, n.z1]].map(([x, z]) => -((x - eye[0]) * sy + (z - eye[2]) * cy))); if (gx * gx + gz * gz > f1 * f1 || ahead < 0) continue;
+      for (let i = 0; i < 208; i++) { const live = i < 112 || n.ts === w.map.T.ts[1]; for (let k = 0; k < 3; k++) n.col[i * 4 + k] = live ? col[i * 4 + k] : Math.min(255, (n.rgb[i] >> k * 5 & 31) * 8.226 * Math.min(1.1, a[k] / b[k])); }
+      this.bind([n.tx[0], n.tx[1], null, n.tx[2]]); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1024, 1, gl.RGBA, gl.UNSIGNED_BYTE, n.col);
+      gl.uniform2f(this.u.spin, fp ? 2 : 1, 0); gl.uniform4f(this.u.move, n.dx, n.dy, n.dz, 0); gl.bindVertexArray(n.a); gl.drawElements(gl.TRIANGLES, n.quads * 6, gl.UNSIGNED_INT, 0); gl.uniform4f(this.u.move, 0, 0, 0, 1); copies(n.many); }
+    if (this.beside.length) this.bind(this.own);
     this.seen = here; gl.uniform4f(this.u.move, 0, 0, 0, 0); gl.uniform2f(this.u.spin, 1, 0);
     // characters: upright cards that turn with the camera and show the side the camera sees
     let q = 0; const D = this.dyn, E = .02, one = w.reg(0) >> 6 & 1, cxs = w.cam.px / 16 + pad, czs = w.cam.py / 16 + pad;

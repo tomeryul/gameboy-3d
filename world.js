@@ -8,7 +8,7 @@ import { extrude } from './extrude.js';
 import { readRoom } from './rooms.js';
 import { buildRoom, levels } from './buildroom.js';
 
-const isRom = p => p >= 0x08000000 && p < 0x0A000000;
+export const isRom = p => p >= 0x08000000 && p < 0x0A000000;
 const mod = (a, n) => ((a % n) + n) % n;
 const PAD = 10;            // rings of border blocks drawn past the map's own margin
 const PRIMARY = 640;       // blocks in the primary tileset
@@ -122,6 +122,8 @@ export class World {
   // the squares that the game itself calls a sign to read
   signs() { const out = new Set(), ev = this.dv.getUint32(this.ew + this.at.hdr + 4, true); if (!isRom(ev)) return out; const n = this.dv.getUint8(this.rom + ev - 0x08000000 + 3), p = this.r32(ev + 16); if (!n || n > 80 || !isRom(p)) return out; for (let i = 0; i < n; i++) if (this.dv.getUint8(this.rom + p - 0x08000000 + i * 12 + 5) < 5) out.add((this.r16(p + i * 12 + 2) + 7 + PAD) * this.map.W + this.r16(p + i * 12) + 7 + PAD); return out; }
   mesh() { if (this.map.outdoor) this.map.signs = this.signs(); const m = this.map.room ? this.map.ready : this.map.outdoor ? build(this, this.map) : this.meshRoom(); this.tops = this.map.outdoor ? this.skyline(m) : null; return m; }
+  // the same map may have been built already, while it was still the one next door
+  take(near) { if (!this.map?.outdoor || !near?.grid || near.ts !== this.T.ts[1] || near.W !== this.map.W || near.H !== this.map.H) return null; const b = this.backup(this.at.bak, this.T.L), g = near.grid; for (let i = 0; i < g.length; i++) if (((g[i] ^ this.dv.getUint16(b.p + i * 2, true)) & 0xfff) && !((g[i] & 1023) === 1023 && (this.dv.getUint16(b.p + i * 2, true) & 1023) === 1023)) return null; this.tops = this.skyline(near.mesh); return near.mesh; }
   // how high the scenery reaches over every square, so that the camera can stay out of it
   skyline(m) {
     const { W, H } = this.map, top = new Float32Array(W * H), put = (x0, x1, z0, z1, y) => { for (let z = Math.max(0, Math.floor(z0 + .1)); z < Math.min(H, z1 - .1); z++) for (let x = Math.max(0, Math.floor(x0 + .1)); x < Math.min(W, x1 - .1); x++) if (top[z * W + x] < y) top[z * W + x] = y; };
@@ -132,7 +134,8 @@ export class World {
   }
   topAt(x, z) { const { W, H } = this.map; x = Math.floor(x); z = Math.floor(z); return this.tops && x >= 0 && z >= 0 && x < W && z < H ? this.tops[z * W + x] : 0; }
   // ground height under a point, in blocks
-  heightAt(x, y) { return this.map?.outdoor ? groundAt(this.map, x, y) : this.map?.floorAt?.(x, y) ?? 0; }
+  heightAt(x, y) { const L = this.near?.list; if (L?.length && this.map?.outdoor) { const E = 17, { W, H } = this.map; if (x < E || y < E || x >= W - E - 1 || y >= H - E) for (const n of L) { const a = x - n.dx, b = y - n.dy; if (a >= E && b >= E && a < E + n.w && b < E + n.h) return n.o.lie[Math.floor(b) * n.o.W + Math.floor(a)] + n.up; } }
+    return this.map?.outdoor ? groundAt(this.map, x, y) : this.map?.floorAt?.(x, y) ?? 0; }
 
   // --- classify every column into objects and give them depth ---------------
   parseRoom(L, b, T) {
@@ -355,6 +358,13 @@ for (const [s, h] of cells) { if (s <= 0) continue; const u = uvOf(s), z = base 
       if (!m && !x && !y) continue; const q = m?.look ?? this.looks(m?.g ?? g); if (!q || x < 0 || y < 0) continue;
       const dir = q.turns ? m?.dir ?? ({ 7: 1, 9: 2, 10: 3 })[way] ?? 0 : 0; let row = list.extra.indexOf(q.key); if (row < 0) { if (list.extra.length > 31) continue; row = list.extra.push(q.key) - 1; list.rows.push(q.rgb); }
       list.push({ w: q.w, h: q.h, tile: 0, pal: 16 + row, fx: 0, dir, see: d => q.turns ? q.frame(d) : null, sided: q.sided, i: 100 + id, id, far: true, me: false, x: x * 16 + 120 - q.w / 2 - this.cam.px, y: y * 16 + 128 - q.h - this.cam.py, foot: y * 16 + 128 - this.cam.py, lift: 0 }); }
+    // the people next door, as the cartridge places them, until the player gets there
+    for (const n of this.near?.list ?? []) {
+      const ev = this.r32(n.hdr + 4), c = ok(ev) ? dv.getUint8(rom + ev - 0x08000000) : 0, t0 = c ? this.r32(ev + 4) : 0; if (!c || c > 64 || !ok(t0)) continue; const [G, N] = n.key.split('.').map(Number), still = new Set(); for (let e = 1; e < 16; e++) { const o = ew + S.obj + e * 0x24; if (dv.getUint8(o) & 1 && dv.getUint8(o + 9) === N && dv.getUint8(o + 10) === G) still.add(dv.getUint8(o + 8)); }
+      for (let k = 0; k < c; k++) {
+        const t = rom + t0 - 0x08000000 + k * 24, id = dv.getUint8(t), g = dv.getUint16(t + 1, true), way = dv.getUint8(t + 9), x = dv.getInt16(t + 4, true), y = dv.getInt16(t + 6, true), fl = dv.getUint16(t + 20, true); if (still.has(id) || dv.getUint8(t + 3) || way === 0x4c || g >= 240 && g < 256 || fl >= 0x237 && fl < 0x244 || fl === 0x1154 || fl > 31 && this.flag(fl) || !x && !y || x < 0 || y < 0 || x >= n.w || y >= n.h) continue;
+        const q = this.looks(g); if (!q) continue; let row = list.extra.indexOf(q.key); if (row < 0) { if (list.extra.length > 31) continue; row = list.extra.push(q.key) - 1; list.rows.push(q.rgb); } const X = x + n.dx, Y = y + n.dy;
+        list.push({ w: q.w, h: q.h, tile: 0, pal: 16 + row, fx: 0, dir: q.turns ? ({ 7: 1, 9: 2, 10: 3 })[way] ?? 0 : 0, see: d => q.turns ? q.frame(d) : null, sided: q.sided, i: 1000 + id, id: n.key + ':' + id, far: true, me: false, x: X * 16 + 120 - q.w / 2 - this.cam.px, y: Y * 16 + 128 - q.h - this.cam.py, foot: Y * 16 + 128 - this.cam.py, lift: 0 }); } }
   }
   // the pictures and the colours of one kind of character, straight from the game's tables
   looks(g) { this.kinds ??= new Map(); if (this.kinds.has(g)) return this.kinds.get(g); const { dv, rom } = this, ok = p => isRom(p) && p < 0x09fffff0, r16 = p => dv.getUint16(rom + p - 0x08000000, true); let out = null;
