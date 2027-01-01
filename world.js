@@ -383,7 +383,8 @@ for (const [s, h] of cells) { if (s <= 0) continue; const u = uvOf(s), z = base 
     const one = this.reg(0) >> 6 & 1; if (!one || !(dv.getUint8(ew + S.obj) & 1)) return out;
     let ox = 0, oy = 0; const taken = new Set();
     for (let e = 0; e < 16; e++) { const o = ew + S.obj + e * 0x24, fl = dv.getUint32(o, true); if (!(fl & 1)) { if (!e) return out; continue; } const id = dv.getUint8(o + S.id); if (id > 63) continue; const p = read(ew + S.spr + id * 0x44); if (!p) { if (!e) return out; continue; } taken.add(id);
-      if (!e) { ox = (p.oamx - p.x0 - p.dx) << 23 >> 23; oy = (p.oamy - p.y0 - p.dy) << 24 >> 24; }
+      // how far the picture has scrolled, from where the player stands on the screen. The game's own numbers run on past 256 on long walks, so the difference must not be folded back
+      if (!e) { ox = (p.oamx << 23 >> 23) - p.x0 - p.dx; oy = (p.oamy >= 160 ? p.oamy - 256 : p.oamy) - p.y0 - p.dy; }
       const gone = !!(fl & 0x2000); if (gone && !e) continue; out.push({ ...p, i: e, id: S.obj === 0x5cd4 ? dv.getUint8(o + 8) : e, gone, me: !e, x: p.x0 + p.dx + ox, y: p.y0 + p.dy + oy, foot: p.y0 + oy + p.h, lift: Math.max(0, -p.dy) / 16 }); }
     // whatever the player rides or surfs on turns with the player
     const me = out[0]?.me && out[0]; if (me) for (let id = 0; id < 64; id++) { if (taken.has(id)) continue; const at = ew + S.spr + id * 0x44; if (!(dv.getUint8(at + 0x3e) & 1) || dv.getUint8(at + 0x3e) & 4) continue; const p = read(at); if (!p || !p.sided || p.w < 32) continue; const x = p.x0 + p.dx + ox, y = p.y0 + p.dy + oy; if (Math.abs(x + p.w / 2 - me.x - me.w / 2) < 9 && Math.abs(y + p.h - me.foot) < 14) { out.push({ ...p, i: 40, ride: true, x, y, foot: me.foot - .5, lift: 0 }); break; } }
