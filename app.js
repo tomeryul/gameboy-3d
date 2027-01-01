@@ -52,7 +52,7 @@ function tick(now) {
   // in fast play a new direction starts at normal speed, so a tap is still one step
   const pace = now - pressed < 220 ? 1 : speed; acc += dt * FPS / 1000 * pace; let n = Math.min(Math.floor(acc), 4 * pace); acc -= Math.floor(acc); if (!n) return;
   for (; n > 0; n--) { emu.frame(steer(keys | brief)); brief = 0; sound(); }
-  paint();
+  paint(); if (shown === '3d' && gl.sunny) gl.light.ease(now);
 }
 // --- the arrows are relative to where the camera looks ----------------------------
 const WAY = [64, 16, 128, 32], Q = Math.PI / 2;                 // up, right, down, left on the pad = north, east, south, west
@@ -138,8 +138,8 @@ let near = null, land = null, laid = -1, stood = '', beside = [];
 function cut() {
   const L = near?.list ?? []; laid = near?.version ?? -1;
   // stepping over the border: the land next door may count its heights from elsewhere, and the camera must not notice
-  if (near && near.here !== stood) { const n = beside.find(n => n.key === near.here); if (n && gl.gy !== undefined) gl.gy -= n.up; stood = near.here; } beside = L; if (!L.length) { gl.setWorld(land); gl.setNear([]); return; }
-  const own = near.owner(world); const mine = part(land, (x, z) => own(x, z) < 0), more = banks(world, L, own), all = new Float32Array(mine.verts.length + more.length); all.set(mine.verts); all.set(more, mine.verts.length); gl.setWorld({ ...mine, verts: all, count: all.length / 8 }); gl.setNear(L.map((n, i) => ({ ...n, mesh: part(n.o.mesh, (x, z) => own(x, z) === i, n.dx, n.dy) })));
+  if (near && near.here !== stood) { const n = beside.find(n => n.key === near.here); if (n && gl.gy !== undefined) gl.gy -= n.up; stood = near.here; } beside = L; if (!L.length) { gl.setWorld({ ...land, lawn: [{ ...world.lawn(), dx: 0, dy: 0, dz: 0 }] }); gl.setNear([]); return; }
+  const own = near.owner(world); const mine = part(land, (x, z) => own(x, z) < 0), more = banks(world, L, own), all = new Float32Array(mine.verts.length + more.length); all.set(mine.verts); all.set(more, mine.verts.length); const sod = (l, i, dx, dy, dz, only) => ({ ...l, dx, dy, dz, only, mine: (x, z) => own(x, z) === i }); gl.setWorld({ ...mine, lawn: [sod(world.lawn(), -1, 0, 0, 0), ...L.map((n, i) => sod(n.o.lawn, i, n.dx, n.up, n.dy, n.o.ts === world.T.ts[1] ? 208 : 112))], verts: all, count: all.length / 8 }); gl.setNear(L.map((n, i) => ({ ...n, mesh: part(n.o.mesh, (x, z) => own(x, z) === i, n.dx, n.dy) })));
 }
 export function paint() {
   let mode = '2d', sp;
