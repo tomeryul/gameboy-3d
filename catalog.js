@@ -24,6 +24,7 @@ const EXTRA = {
   0x097db850: { plain: [809, 812], cliffN: span('800-805,824-826'), cliffTop: [812, 822, 823, 838, 839, 830, 831, 846, 847], corner: [822, 823, 838, 839, 830, 831, 846, 847], cliffW: [808, 811, 832, 858, 864, 866], cliffE: [810, 813, 834, 859, 865, 867], cliffS: span('816-821,840-842'), top: 812, face: 820 },
 };
 for (const t of [0x090ac828, 0x090c6188, 0x090b2508, 0x08ff62d0, 0x08fb056c, 0x08fd936c, 0x08fe391c, 0x09e32028, 0x09357374, 0x093a8eb0, 0x093a3108, 0x093bd1b4, 0x0939517c, 0x08a50f34, 0x08a50f04, 0x08a50d3c, 0x08a50d0c]) EXTRA[t] = CAVE;
+EXTRA[0x0939517c] = { ...CAVE, rock: CAVE.rock.filter(b => b !== 695) };
 const SEVII = { ...GENERAL, plain: GENERAL.plain.filter(b => b > 17 || b === 1), tree: { art: [[14, 15], [30, 31], [38, 39]], all: span('8-23,26-31,34-39') }, bush: [5], hedge: span('317-319,325-327,333-335,343'),
   // the grass-topped cliffs of these islands
   cliffN: [...GENERAL.cliffN, 153, 186, 187, 313, 314, 315], cliffW: [...GENERAL.cliffW, 160, 161, 321], cliffE: [...GENERAL.cliffE, 162, 323, 340, 342], cliffS: [...GENERAL.cliffS, 144, 146, 168, 170, 322, 329, 330, 331, 336], bend: [...GENERAL.bend, 322, 336],
@@ -32,12 +33,17 @@ const SEVII = { ...GENERAL, plain: GENERAL.plain.filter(b => b > 17 || b === 1),
 export const SHEETS = { 0x09333a30: KANTO, 0x08a509ac: { ...SEVII, islets: [[152, 153, 154], [168, 121, 170]] }, 0x08a51074: { ...SEVII, lawn: [60, 64] }, 0x08f478c0: GENERAL, 0x08f8e920: GENERAL, 0x08f08bac: GENERAL, 0x08f6e2e4: GENERAL, 0x0905dc1c: ORANGE };
 
 // Other species, by the secondary sheet they are drawn on. shape: round crown, or palm (crossed fronds). foot: rows of flat shadow at the bottom.
+const BOULDER = { art: [[669, 670], [677, 678]], mark: [669], exact: true, rock: true, base: 641, bare: true, only: [0x08fe391c, 0x09e32028, 0x08ff62d0] };
+const FALL = span('712,713,720,721,728,729,736,737,744,745,752,753,760-765,850,851,896-901,908,909');
 const PINE = { art: [[19], [27], [35]], mark: [27, 34], foot: 6 };
+const made = (art, recipe, base, soil, ...only) => ({ art, mark: [art[0][0]], exact: true, rock: true, recipe, base, soil, only });
 export const SPECIES = {
-  0x09333a30: [{ art: [[14, 15], [30, 31], [38, 39]], mark: [30, 28], foot: 13 }, PINE,
+  // a mound of rock on its own, some with the mouth of a cave in it: round, not a piece of cliff
+  0x09333a30: [{ art: [[104, 105, 106], [112, 113, 114], [120, 169, 122]], mark: [104], exact: true, rock: true, base: 1, hut: true, tall: .78 }, { art: [[104, 105, 106], [112, 113, 114], [120, 121, 122]], mark: [104], exact: true, rock: true, base: 1, hut: true, tall: .78 }, made([[694], [751]], '*0,16,0,19,13 thick.7 z-2;0,16,16,19,32 min10', 1, false, 0x093ea3a0), made([[1021, 804], [811, 809], [815, 822]], '*0,32,0,41 thick.4', 809, true, 0x09337bac), made([[1021, 804], [811, 809], [1020, 820]], '*0,32,0,41 thick.4', 809, true, 0x09337bac), made([[1021, 804], [811, 809], [815, 809]], '*0,32,0,41 thick.4', 809, true, 0x09337bac), made([[812, 805], [809, 813], [809, 821]], '*0,32,0,41 thick.4', 809, true, 0x09337bac),
+    { art: [[14, 15], [30, 31], [38, 39]], mark: [30, 28], foot: 13 }, PINE,
     { art: [[784, 785, 786], [792, 793, 794], [779, 774, 780], [787, 782, 788]], mark: [793], foot: 17, only: [0x0938ae38] },
-    { art: [[640, 641, 642], [648, 649, 650], [656, 657, 658]], mark: [657], foot: 6, only: [0x09783f74] },
-    { art: [[714, 715], [722, 723], [730, 731]], mark: [722], palm: true, foot: 5, only: [0x0933c280] }, { art: [[648, 649, 650], [672, 673, 674], [675, 676, 677]], mark: [673, 657], foot: 12, only: [0x09351dcc, 0x093674d0] }],
+    { art: [[640, 641, 642], [648, 649, 650], [672, 673, 674], [675, 676, 677]], mark: [649, 665], foot: 16, only: [0x09783f74, 0x093674d0] },
+    { art: [[714, 715], [722, 723], [730, 731]], mark: [722], palm: true, foot: 5, only: [0x0933c280] }, { art: [[640, 641, 689], [648, 649, 650], [672, 673, 674], [675, 676, 677]], mark: [649, 665], foot: 16, only: [0x09351dcc] }],
   0x0905dc1c: [{ art: [[14, 15], [30, 31], [38, 39]], mark: [30], foot: 7 }, { art: [[18, 19], [26, 27], [34, 35]], mark: [26], palm: true, foot: 4 },
     { art: [[643, 644, 645], [651, 652, 653], [675, 676, 677], [683, 684, 685]], mark: [652], foot: 17, only: [0x090615fc] }, { art: [[640, 641, 642], [648, 649, 650], [672, 673, 674], [680, 681, 682]], mark: [649], foot: 17, only: [0x090615fc] },
     { art: [[730, 731], [736, 737], [744, 745]], mark: [736], foot: 10, only: [0x0910e124] },
@@ -45,12 +51,14 @@ export const SPECIES = {
     { art: [[680, 681], [688, 689], [696, 697]], mark: [688, 708], also: span('680-683,688-703,708,709,716-719,727'), foot: 6, only: [0x0912fa18] },
     { art: [[734, 735], [742, 743], [750, 751]], mark: [742, 756], also: span('734,735,740-743,748-751,753,755-757,760,761,763,768,769'), foot: 8, only: [0x0911d224] },
     { art: [[664, 665], [672, 673], [680, 681]], mark: [672], also: span('664-667,672-675,680,681,744,745,762,770,771'), foot: 8, only: [0x091628b4] },
+    // a round hut with one door: the same way around as the rocks
+    { art: [[645, 646, 647], [653, 654, 655], [661, 662, 663], [669, 670, 671]], mark: [645], exact: true, rock: true, base: 1, bare: true, hut: true, only: [0x0914071c] },
     ...[[386, 299], [460, 277], [462, 1]].map(([a, base]) => ({ art: [[a, a + 1], [a + 8, a + 9]], mark: [a], exact: true, rock: true, base }))],
   0x08a51074: [{ art: [[14, 15], [30, 31], [38, 39]], mark: [30], foot: 13 }],
-  0x08a509ac: [{ art: [[14, 15], [28, 29], [36, 37]], mark: [28, 26], foot: 9 }, { art: [[14, 15], [30, 31], [38, 39]], mark: [30], foot: 13, only: [0x08a50f94, 0x08a50f7c, 0x08a50a54] }],
-  0x08f478c0: [{ art: [[14, 15], [28, 29], [36, 37]], mark: [28, 26], foot: 9 }, { art: [[760, 761], [720, 721], [728, 729]], mark: [720], tip: true, foot: 9, only: [0x08f85bc8] }, { art: [[656, 657], [664, 665]], mark: [656, 658, 906], foot: 7, only: [0x09e70aa4] }],
-  0x08f8e920: [{ art: [[14, 15], [28, 29], [36, 37]], mark: [28, 26], foot: 8 }], 0x08f08bac: [{ art: [[14, 15], [28, 29], [36, 37]], mark: [28, 26], foot: 8 }, { art: [[648, 649, 650], [656, 657, 658], [672, 673, 674], [680, 681, 682]], mark: [657], foot: 17, only: [0x09dd1ac4] }],
-  0x08f6e2e4: [{ art: [[14, 15], [28, 29], [36, 37]], mark: [28, 26], foot: 9 }, { art: [[642, 643], [650, 651], [658, 659]], mark: [650], foot: 9, only: [0x08f72ae4] }, { art: [[712, 713], [697, 698], [728, 729]], mark: [697], foot: 9, only: [0x08f7990c] }, { art: [[736, 737], [678, 679], [728, 729]], mark: [678], foot: 9, only: [0x08f7990c] }, { art: [[949, 950], [720, 721], [728, 729]], mark: [720], foot: 9, only: [0x08f7990c] }, { art: [[618, 619], [626, 627], [634, 635]], mark: [626], foot: 9 }, { art: [[620, 621], [628, 629], [636, 637]], mark: [628], foot: 9 }],
+  0x08a509ac: [{ art: [[14, 15], [28, 29], [36, 37]], mark: [28, 26, 30], foot: 9 }, { art: [[14, 15], [30, 31], [38, 39]], mark: [30], foot: 13, only: [0x08a50f94, 0x08a50f7c, 0x08a50a54] }],
+  0x08f478c0: [{ art: [[14, 15], [28, 29], [36, 37]], mark: [28, 26, 30], foot: 9 }, { art: [[712, 713], [720, 721], [728, 729]], mark: [720, 908, 670, 697], also: FALL, foot: 9, only: [0x08f85bc8, 0x08f7990c] }, { art: [[736, 737], [744, 745], [752, 753]], mark: [744, 678, 701], also: FALL, foot: 9, only: [0x08f85bc8, 0x08f7990c] }, { art: [[656, 657], [664, 665]], mark: [656, 658, 906], foot: 7, only: [0x09e70aa4] }, BOULDER],
+  0x08f8e920: [{ art: [[14, 15], [28, 29], [36, 37]], mark: [28, 26, 30], foot: 8 }, BOULDER], 0x08f08bac: [{ art: [[14, 15], [28, 29], [36, 37]], mark: [28, 26, 30], foot: 8 }, { art: [[640, 641, 642], [648, 649, 650], [672, 673, 674], [680, 681, 682]], mark: [649, 665], also: span('641,643-645,648-650,656-658,664-666,670,672-674,679-682,686-690'), foot: 17, only: [0x09dd1ac4] }],
+  0x08f6e2e4: [{ art: [[14, 15], [28, 29], [36, 37]], mark: [28, 26, 30], foot: 9 }, { art: [[642, 643], [650, 651], [658, 659]], mark: [650, 674], foot: 9, only: [0x08f72ae4] }, { art: [[712, 713], [720, 721], [728, 729]], mark: [720, 697, 670], foot: 9, only: [0x08f7990c, 0x08f72ae4] }, { art: [[736, 737], [744, 745], [752, 753]], mark: [744, 678, 701], foot: 9, only: [0x08f7990c, 0x08f72ae4] }, { art: [[618, 619], [626, 627], [634, 635]], mark: [626], foot: 9 }, { art: [[620, 621], [628, 629], [636, 637]], mark: [628], foot: 9 }],
 };
 export const ROUND = { 0x09333a30: 554, 0x0905dc1c: 82 };   // the round Pokemon Center: block at the middle of its sign
 
@@ -90,7 +98,8 @@ export class Catalog {
   kind(m, hard, over, water) {
     if (!this.s) return hard || over ? K.solid : K.floor;
     const r = this.look(m); if (this.sets.base.has(m) || this.sets.flat.has(m)) return K.floor; if (this.sets.massif.has(m)) return K.solid; if (this.sets.wet.has(m)) return K.wet; if (this.sets.bush.has(m)) return K.bush; if (this.sets.hedge.has(m)) return K.hedge;
-    if (r.rock > 3) return K.rock; if (!hard && over && r.cliff && (r.listed || r.rim)) return K.floor;   // the rim of a cliff, seen while walking behind it
+    if (r.rock > 3) { const o = new Set(this.w.compose(this.T, m, [0, 1, 2])); if (o.size < 3) return K.floor; }   // one even colour: the haze around a cave, not a stone
+    if (r.rock > 3 && !(r.listed && r.rock !== 9)) return K.rock; if (!hard && over && r.cliff && (r.listed || r.rim)) return K.floor;   // the rim of a cliff, seen while walking behind it
     if (r.fence && hard) return K.fence; if (r.stairs) return K.stairs; if (r.cliff && hard && !(r.other > 3 && Object.values(r.votes).reduce((a, b) => Math.max(a, b)) < 2)) return K.cliff; if (r.tree) return K.floor;
     return (hard || over) && !water ? K.solid : K.floor;
   }

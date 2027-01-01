@@ -1,4 +1,5 @@
 // Step 1 of the diorama: find whole objects (trees, buildings, fences, cliffs...) and the height of the land, before any 3D is made.
+import { outsideOf, squareName } from './outside.js';
 import { K, SPECIES, ROUND, POOL } from './catalog.js';
 
 export function survey(w, L, b, T, PAD) {
@@ -15,13 +16,15 @@ export function survey(w, L, b, T, PAD) {
 function land(w, L, b, T, PAD, lump) {
   const W = b.w + PAD * 2, H = b.h + PAD * 2, N = W * H, C = T.cat, id = new Uint16Array(N), hard = new Uint8Array(N), over = new Uint8Array(N), rocky = new Uint8Array(N), elev = new Uint8Array(N), bridge = new Uint8Array(N), beh = new Uint16Array(N), kind = new Uint8Array(N);
   const attr = m => { const k = m < 640 ? 0 : 1; return w.r32(w.r32(T.ts[k] + 20) + (k ? m - 640 : m) * 4) & 511; };
+  // squares that are known by sight (outlist.js): part of a house, or something that stands on its own
+  const says = new Map(), sayOf = m => { if (!says.has(m)) { const p = w.compose(T, m, [1, 2]); says.set(m, outsideOf(squareName(p.some(q => q) ? p : w.compose(T, m, [0, 1, 2]), T.rgb)) ?? null); } return says.get(m); };
   const covers = new Map(), cover = m => { if (!covers.has(m)) { let r = 0; for (let i = 0; i < 4; i++) { const t = w.entry(T, m, 2, i) & 1023; if (C.ink(t) && !C.tree.has(t)) r = 1; } covers.set(m, r); } return covers.get(m); };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, mx = x - PAD, my = y - PAD; let c = 1023;
     if (mx >= 0 && my >= 0 && mx < b.w && my < b.h) c = w.dv.getUint16(b.p + (my * b.w + mx) * 2, true);
     if ((c & 1023) === 1023) c = w.borderAt(L, mx, my) | 0xC00;
     const m = id[i] = c & 1023; elev[i] = c >> 12; hard[i] = c >> 10 & 3 ? 1 : 0; over[i] = cover(m); beh[i] = attr(m);
-    kind[i] = C.kind(m, hard[i], over[i], beh[i] >= 0x10 && beh[i] <= 0x1b); if (C.sets.flat.has(m)) hard[i] = 0; if (kind[i] === K.cliff && lump(i)) { kind[i] = K.solid; rocky[i] = 1; }
+    kind[i] = C.kind(m, hard[i], over[i], beh[i] >= 0x10 && beh[i] <= 0x1b); if (C.sets.flat.has(m)) hard[i] = 0; if (kind[i] === K.cliff && lump(i)) { kind[i] = K.solid; rocky[i] = 1; } const say = sayOf(m); if (say && hard[i]) { kind[i] = say === 'house' ? K.solid : K.fence; rocky[i] = 0; }
   }
   // standing rocks that borrow the pictures of the cliffs
   const stone = new Uint8Array(N); if (C.s.stone) { const [a, b, c] = C.s.stone, two = (i, p) => id[i] === p[0] && id[i + 1] === p[1]; for (let i = 0; i < N - 4 * W; i++) if (two(i, a)) { let e = i + W; while (two(e, b)) e += W; if (two(e, c)) for (let j = i; j <= e; j += W) for (const k of [j, j + 1]) { kind[k] = K.solid; hard[k] = 1; stone[k] = 1; } } }
@@ -39,7 +42,7 @@ function land(w, L, b, T, PAD, lump) {
   { const wide = new Set(); for (const c of regs) if (!c.shut) for (const i of c) wide.add(id[i]);
     for (const cells of regs) if (cells.shut && cells.every(i => kind[i] === K.floor && !beh[i] && !wide.has(id[i]) && !C.sets.plain.has(id[i]) && !C.sets.flower.has(id[i]) && !C.look(id[i]).tree)) { let wall = 0, edge = 0; for (const i of cells) for (const j of [i - 1, i + 1, i - W, i + W]) if (hard[j]) { edge++; if (kind[j] === K.solid) wall++; } if (wall > edge * (cells.length > 3 ? .8 : .99)) for (const i of cells) { kind[i] = K.solid; hard[i] = 1; } } }
   // tiles of the ground people walk on: a tree drawn over paving is recognised by the tree, not by the paving
-  const paved = new Set(); for (const [m, n] of walked) if (n > 7 && !C.look(m).tree) for (const l of [0, 1]) for (let q = 0; q < 4; q++) paved.add(w.entry(T, m, l, q) & 1023);
+  const paved = new Set(), leafy = new Set((SPECIES[T.ts[0]] ?? []).filter(s => s.also && (!s.only || s.only.includes(T.ts[1]))).flatMap(s => s.also)); for (const [m, n] of walked) if (n > 7 && !C.look(m).tree && !leafy.has(m)) for (const l of [0, 1]) for (let q = 0; q < 4; q++) paved.add(w.entry(T, m, l, q) & 1023);
   // --- trees: one per centre mark, whatever is behind them
   const base = new Map(), trees = [], tree = new Uint8Array(N), species = (SPECIES[T.ts[0]] ?? []).filter(s => !s.only || s.only.includes(T.ts[1]));
   species.forEach((s, n) => {
@@ -56,7 +59,9 @@ function land(w, L, b, T, PAD, lump) {
   });
 
   // the shadow and trunk row of a tree is part of the tree, on whatever ground it stands
-  for (const t of trees) if (!species[t.s].rock) for (let x = Math.max(0, t.x); x < Math.min(W, t.x + t.w); x++) { const i = t.y * W + x; if (i >= 0 && i < N && kind[i] === K.solid && id[i] !== ROUND[T.ts[0]]) { kind[i] = K.floor; tree[i] = 1; } }
+  // (a roof in front of the tree is not)
+  const roofs = new Map(), roofed = b => { if (!roofs.has(b)) { let o = 0, t = 0; for (let l = 1; l < 3; l++) for (let q = 0; q < 4; q++) { const e = w.entry(T, b, l, q) & 1023; if (!C.ink(e) || C.plain.has(e) || paved.has(e)) continue; if (C.tree.has(e)) t++; else if (l === 2) o++; } roofs.set(b, o === 4 && !t); } return roofs.get(b); };
+  for (const t of trees) if (!species[t.s].rock) for (let x = Math.max(0, t.x); x < Math.min(W, t.x + t.w); x++) { const i = t.y * W + x; if (i >= 0 && i < N && kind[i] === K.solid && id[i] !== ROUND[T.ts[0]] && !roofed(id[i])) { kind[i] = K.floor; tree[i] = 1; } }
   // bridges: walked on top, drawn over what passes below
   { const shut = new Set(); for (let i = 0; i < N; i++) if (hard[i]) shut.add(id[i]); const seen = new Uint8Array(N), on = i => kind[i] === K.solid && !hard[i] && over[i] && (elev[i] === 15 || elev[i] > 3 && elev[i] < 8);
     for (let s = 0; s < N; s++) if (!seen[s] && on(s)) { const st = [s], cells = []; seen[s] = 1; while (st.length) { const i = st.pop(), x = i % W; cells.push(i); for (const j of [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < N) { if (on(j)) { if (!seen[j]) { seen[j] = 1; st.push(j); } } } } let e = 0, up = 0; for (const i of cells) for (const j of [i - 1, i + 1, i - W, i + W]) if (j >= 0 && j < N && !on(j)) { e++; if (hard[j] && over[j] && kind[j] === K.solid) up++; }
@@ -165,6 +170,12 @@ function land(w, L, b, T, PAD, lump) {
   const fill = new Uint8Array(N); while (q.length) { const n = []; for (const i of q) { const x = i % W; for (const j of [i - W, x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i + W]) if (j >= 0 && j < N && isNaN(h[j])) { h[j] = h[i]; fill[j] = 1; n.push(j); } } q = n; }
   if (isNaN(h[0])) h.fill(0);
   const behind = new Uint8Array(N); for (const [t, step, lim] of [['s', 1, W], ['w', W, H], ['e', W, H]]) for (const i of cliffs) if (cl(i) === t && !ridge[i]) for (let n = 1; n <= 4; n++) { const j = i + step * n; if (j >= N || (step === 1 && (j / W | 0) !== (i / W | 0))) break; if (cl(j)) { if (n > 1 && cl(j) === t && !ridge[j] && Math.abs(h[j] - h[i]) < .1) for (let k = 1; k < n; k++) { const q = i + step * k; h[q] = h[i]; behind[q] = t.charCodeAt(0); } break; } if (kind[j] === K.stairs || (!hard[j] && !tree[j])) break; }
+  // a single stone, bush or post lies on the land around it
+  for (let i = W; i < N - W; i++) if (hard[i] && (kind[i] === K.rock || kind[i] === K.bush || kind[i] === K.fence)) { const L = [i - 1, i + 1, i - W, i + W].filter(j => kind[j] !== K.cliff).map(j => h[j]), v = L.find(q => L.filter(p => p === q).length > 2 || L.length > 1 && L.every(p => p === q)); if (v !== undefined && !L.includes(h[i])) h[i] = v; }
+  // woods nobody can enter take no height of their own: where they would stand higher than the land next to them and no cliff is drawn there, they come down to it
+  for (let pass = 0; pass < 3; pass++) { const got = new Uint8Array(N), wood = i => (kind[i] === K.floor || kind[i] === K.fence || kind[i] === K.bush || kind[i] === K.hedge) && !bridge[i] && !ridge[i] && !(beh[i] >= 0x10 && beh[i] <= 0x1b) && kind[i] !== K.wet; let any = false;
+    for (let s = 0; s < N; s++) if (!got[s] && wood(s) && hard[s]) { const l = [s]; got[s] = 1; let free = 0, step = 0, rock = 0, low = 99; for (let k = 0; k < l.length; k++) { const i = l[k], x = i % W; if (!hard[i]) free++; for (const j of [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) { if (j < 0 || j >= N) continue; const d = h[i] - h[j]; if (wood(j) && Math.abs(d) < .1) { if (!got[j]) { got[j] = 1; l.push(j); } } else if (wood(j) && d > .5) { step++; low = Math.min(low, h[j]); } else if (kind[j] === K.cliff && cl(j) !== 't' && !ridge[j] && h[j] >= h[i] - .1) rock++; } }
+      if (step > 1 && step > rock && free < 4 + Math.min(8, l.length * .01) && low < 99) { for (const i of l) h[i] = low; any = true; } } if (!any) break; }
   for (const c of comps) if (c.type !== 'mass') { const c0 = [...c.foot].map(([x, y]) => h[Math.min(H - 1, y + 1) * W + x]).sort((a, b) => a - b), v = c0[c0.length >> 1]; for (const i of c.cells) if (!behind[i]) h[i] = v; c.h = v; }
 
   // stairs become ramps: height at the south and north edge of the block

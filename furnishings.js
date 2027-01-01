@@ -713,8 +713,8 @@ down 0,6,34,42 3 e9qp01.rh36rr.-.1f7iuwz.1wlou07.-.156fda6.mruzuv.- L
 down 0,6,32,42 2 1eedecg.elxurr.1f7iuwz.1wlou07.156fda6.mruzuv L
 down 0,0,32,32 2 1d712ey.9swy4c.f3ykml.3spg15 L
 down 0,0,32,31 2 wfd28p.1gsz1v0.1qrrjw6.17y44bv L
-up 0,11,32,29 2 13w7zpp.1g1539b.adztdh.1bo2i8v.dx771w.1l0wtqn R H1.7
-up 0,8,32,32 2 1227qu2.1hhz23o.1ireoru.c4zkt3.12e94bh.e5s3zs R H1.7
+down 0,11,32,29 2 13w7zpp.1g1539b.adztdh.1bo2i8v.dx771w.1l0wtqn R
+down 0,8,32,32 2 1227qu2.1hhz23o.1ireoru.c4zkt3.12e94bh.e5s3zs R
 up 13,1,35,47 3 -.1fnbdcn.1muycyj.-.srmqk9.1c9u5cb.-.v0c9nh.1ulcrnr R H1.7
 up 13,10,35,54 3 -.196i2gg.1h68dvk.-.1x8f4jc.sjclbz.-.1xyf6y0.hu7f0r.-.16jo1fk.7yh8g7 R H1.7
 up 13,11,35,50 3 -.y59zgr.cu3v04.-.e7c4rx.mv6hwj.-.1xyf6y0.hu7f0r.-.16jo1fk.7yh8g7 R H1.7
@@ -944,7 +944,7 @@ up 15,1,33,39 3 -.b4ghf7.1tf2nej.-.1pvra0y.1smc8na.-.1knxtb9.1tjygej R H1.7
 down 0,14,32,34 2 -.-.1cqzl8q.1olpxhd.otlw46.k2mss4 R
 rug 2,15,14,22 1 -.s78877.19zxs1g
 down 14,2,32,37 3 -.12oo4jk.x4hrt3.-.12kzuma.293c51.-.1z0c4c3.1b8rig9 R
-rug 0,3,14,22 1 x4hrt3.s78877
+rug 0,17,14,22 1 x4hrt3.s78877
 cab 0,12,48,36 3 -.-.-.14bhla.1ut2sfr.a5uq5c.15bsq07.1yqlaiv.15bsq07 f.5 H.7
 cab 0,4,48,44 3 ydm1u9.1a2jqxz.11m91as.8hzi07.1v8xwkt.k6uodt.1j43sjo.uqddzb.g5x6uf f.5 H.7
 cab 0,8,64,40 4 4xwwfd.f21atj.f21atj.4xwwfd.1rqagm5.1lj9miv.1lj9miv.1blqw1l.1u2co3p.1oqtzbb.1oqtzbb.1ch32yx f.5 H.7

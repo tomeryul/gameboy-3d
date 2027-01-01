@@ -49,6 +49,8 @@ python3 -m http.server 8000
 | `emu.js`, `mgba-core.js` | האמולטור |
 | `world.js`, `survey.js`, `catalog.js` | קריאת המפה מהזיכרון של המשחק והבנה של מה יש בה |
 | `build.js`, `buildroom.js`, `rooms.js` | בניית החוץ והחדרים |
+| `props.js`, `proplist.js` | האביזרים בחדרים: כל אחד נבנה מהציור שלו במשחק, לפי רשימה של צורות |
+| `outside.js`, `outlist.js` | אותו דבר בחוץ: עצים, שיחים, סלעים, גדרות ושלטים |
 | `models.js`, `furniture.js`, `furnishings.js` | הרהיטים, ואיזה ציור הוא איזה מודל |
 | `nature.js`, `figures.js`, `extrude.js` | עצים וצמחים, דמויות, וצורות אוטומטיות למה שאין לו מודל |
 | `render.js` | הציור ב־WebGL2 |
