@@ -6,7 +6,7 @@ import { survey, groundAt } from './survey.js';
 import { build } from './build.js';
 import { extrude } from './extrude.js';
 import { readRoom } from './rooms.js';
-import { buildRoom } from './buildroom.js';
+import { buildRoom, levels } from './buildroom.js';
 
 const isRom = p => p >= 0x08000000 && p < 0x0A000000;
 const mod = (a, n) => ((a % n) + n) % n;
@@ -114,7 +114,7 @@ export class World {
   parse(L, b, T) {
     T.cat ??= new Catalog(this, T);
     if (!T.cat.s) {
-      try { const r = b.w * b.h < 6900 && readRoom(this, L, b, T, PAD); if (r && r.walls.length >= Math.min(4, r.cw * .4) && r.wh >= 16) { const mesh = buildRoom(r, T); if (mesh) { this.map = { room: true, indoor: true, raw: r, T, W: r.W, H: r.H, comps: r.things, ready: mesh }; return; } } } catch (e) { console.warn(e); }
+      try { const r = b.w * b.h < 6900 && readRoom(this, L, b, T, PAD); if (r && r.walls.length >= Math.min(4, r.cw * .4) && r.wh >= 16) { const mesh = buildRoom(r, T), lv = levels(r); if (mesh) { this.map = { room: true, indoor: true, raw: r, floorAt: (x, y) => lv.walk(x - r.x0, y - r.y0), T, W: r.W, H: r.H, comps: r.things, ready: mesh }; return; } } } catch (e) { console.warn(e); }
       return this.parseRoom(L, b, T);
     }
     try { this.map = { outdoor: true, ...survey(this, L, b, T, PAD) }; } catch (e) { console.warn(e); this.parseRoom(L, b, T); }
@@ -132,7 +132,7 @@ export class World {
   }
   topAt(x, z) { const { W, H } = this.map; x = Math.floor(x); z = Math.floor(z); return this.tops && x >= 0 && z >= 0 && x < W && z < H ? this.tops[z * W + x] : 0; }
   // ground height under a point, in blocks
-  heightAt(x, y) { return this.map?.outdoor ? groundAt(this.map, x, y) : 0; }
+  heightAt(x, y) { return this.map?.outdoor ? groundAt(this.map, x, y) : this.map?.floorAt?.(x, y) ?? 0; }
 
   // --- classify every column into objects and give them depth ---------------
   parseRoom(L, b, T) {
@@ -327,14 +327,44 @@ for (const [s, h] of cells) { if (s <= 0) continue; const u = uvOf(s), z = base 
       const v = (p.y + p.h === q.y || q.y + q.h === p.y) && p.x < q.x + q.w && q.x < p.x + p.w, h = (p.x + p.w === q.x || q.x + q.w === p.x) && p.y < q.y + q.h && q.y < p.y + p.h;
       if ((v || h) && (run(p, q) || run(q, p))) root[top(j)] = top(i); }
     const foot = {}; stand.forEach((s, i) => { const r = top(i); foot[r] = Math.max(foot[r] ?? -999, s.y + s.h); }); stand.forEach((s, i) => s.foot = foot[top(i)]);
-    const people = this.people(), rest = [];
+    const people = this.people(), rest = []; this.extra = people.rows ?? [];
     for (const s of stand) {
-      const owner = people.find(p => s.tile >= p.tile && s.tile < p.tile + p.w * p.h / 64); if (owner && (s.pal === owner.pal || s.fy)) continue;   // drawn from its own four-sided pictures instead (and a mirror image in the water is left out)
+      const owner = people.find(p => !p.far && s.tile >= p.tile && s.tile < p.tile + p.w * p.h / 64); if (owner && (s.pal === owner.pal || s.fy)) continue;   // drawn from its own four-sided pictures instead (and a mirror image in the water is left out)
       // a mark over someone's head belongs above that head, whichever side it is seen from
-      const m = s.x + s.w / 2, host = people.find(p => Math.abs(p.x + p.w / 2 - m) < 10 && p.foot - s.foot > 15 && p.foot - s.foot < 46); if (host && !s.ghost && s.w <= 16) { s.up = (host.foot - s.foot) / 16; s.foot = host.foot + .1; }
+      const m = s.x + s.w / 2, host = people.find(p => !p.far && Math.abs(p.x + p.w / 2 - m) < 10 && p.foot - s.foot > 15 && p.foot - s.foot < 46); if (host && !s.ghost && s.w <= 16) { s.up = (host.foot - s.foot) / 16; s.foot = host.foot + .1; }
       rest.push(s); }
+    for (let i = hud.length; i--;) { const s = hud[i]; if (people.some(p => !p.far && s.tile >= p.tile && s.tile < p.tile + p.w * p.h / 64 && s.pal === p.pal)) hud.splice(i, 1); }     // someone on a high bridge is not part of a menu
     this.folk = people; return { stand: rest, hud, people };
   }
+
+  // The game forgets everyone more than about nine squares away, but here one can see much farther. They are read from the map's own list
+  // (in the save block, with the story's switches that hide some of them) and stand where they were last seen.
+  flag(id) { const { dv, ew, iw, rom } = this, one = dv.getUint32(iw + 0x5ad0, true) - 0x02000000, two = dv.getUint32(iw + 0x5ad4, true) - 0x02000000; if (!id) return 0; let a;
+    const find = t => { for (;; t += 6) { const lo = dv.getUint16(rom + t, true), hi = dv.getUint16(rom + t + 2, true); if (!lo) return -1; if (id >= lo && id < hi) return id - lo + dv.getUint16(rom + t + 4, true); } };
+    if (id >= 0x4000) a = 0x5464 + (id >> 3); else { const far = find(0x1fdffac), mid = far < 0 ? find(0x1fdff64) : 0; a = far >= 0 ? two + (far >> 3) : one + 0xefb + ((mid < 0 ? id : mid) >> 3); }
+    return dv.getUint8(ew + a) >> (id & 7) & 1; }
+  away(list, S) {
+    const { dv, ew, iw, rom } = this, one = dv.getUint32(iw + 0x5ad0, true) - 0x02000000, ok = p => isRom(p) && p < 0x09fffff0; if (S.obj !== 0x5cd4 || one < 0x100 || one > 0x3c000 || dv.getUint16(rom + 0x1fdff04, true) !== 0xa129) return;
+    const ev = dv.getUint32(ew + this.at.hdr + 4, true), n = ok(ev) ? dv.getUint8(rom + ev - 0x08000000) : 0, group = dv.getUint8(ew + one + 4), num = dv.getUint8(ew + one + 5), key = group + '.' + num, px = dv.getInt16(ew + one, true), py = dv.getInt16(ew + one + 2, true); if (n > 64) return;
+    if (this.met?.key !== key) this.met = { key, at: new Map() }; const near = new Set(), met = this.met.at;
+    for (let e = 1; e < 16; e++) { const o = ew + S.obj + e * 0x24; if (!(dv.getUint8(o) & 1) || dv.getUint8(o + 9) !== num || dv.getUint8(o + 10) !== group) continue; const id = dv.getUint8(o + 8), p = list.find(q => q.i === e); near.add(id); const g = dv.getUint16(o + 4, true); let look = met.get(id)?.look; if (!look && p?.sided && g >= 240 && g < 256) look = { key: 'seen' + g, w: p.w, h: p.h, rgb: new Uint16Array(16).map((_, i) => dv.getUint16(this.pal + 512 + p.pal * 32 + i * 2, true)), frame: p.see, sided: true, turns: true }; met.set(id, { g, look, x: dv.getInt16(o + 16, true) - 7, y: dv.getInt16(o + 18, true) - 7, dir: p?.dir ?? 0, hid: !p || p.gone }); }
+    for (let k = 0; k < n; k++) {
+      const t = ew + one + 0x1398 + k * 24, id = dv.getUint8(t), g = dv.getUint16(t + 1, true), way = dv.getUint8(t + 9), x0 = dv.getInt16(t + 4, true), y0 = dv.getInt16(t + 6, true); const m = met.get(id), x = m?.x ?? x0, y = m?.y ?? y0; if (near.has(id)) { if (m) m.fl = this.flag(dv.getUint16(t + 20, true)); continue; } if (dv.getUint8(t + 3) || way === 0x4c || m?.hid || !m && g >= 240 && g < 256) continue;
+      const here = (x, y) => x >= px - 9 && x <= px + 10 && y >= py - 7 && y <= py + 9; if (here(x0, y0) || here(x, y)) { met.delete(id); continue; }                     // close enough for the game to show: it has a reason not to
+      const fl = dv.getUint16(t + 20, true); if (fl >= 0x237 && fl < 0x244 || fl === 0x1154 || this.flag(fl) && !m?.fl) continue;
+      if (!m && !x && !y) continue; const q = m?.look ?? this.looks(m?.g ?? g); if (!q || x < 0 || y < 0) continue;
+      const dir = q.turns ? m?.dir ?? ({ 7: 1, 9: 2, 10: 3 })[way] ?? 0 : 0; let row = list.extra.indexOf(q.key); if (row < 0) { if (list.extra.length > 31) continue; row = list.extra.push(q.key) - 1; list.rows.push(q.rgb); }
+      list.push({ w: q.w, h: q.h, tile: 0, pal: 16 + row, fx: 0, dir, see: d => q.turns ? q.frame(d) : null, sided: q.sided, i: 100 + id, id, far: true, me: false, x: x * 16 + 120 - q.w / 2 - this.cam.px, y: y * 16 + 128 - q.h - this.cam.py, foot: y * 16 + 128 - this.cam.py, lift: 0 }); }
+  }
+  // the pictures and the colours of one kind of character, straight from the game's tables
+  looks(g) { this.kinds ??= new Map(); if (this.kinds.has(g)) return this.kinds.get(g); const { dv, rom } = this, ok = p => isRom(p) && p < 0x09fffff0, r16 = p => dv.getUint16(rom + p - 0x08000000, true); let out = null;
+    const f = g < 512 ? this.r32(0x095715b0 + g * 4) : 0x0888c430 + (g - 512) * 36;
+    if (ok(f)) { const tag = r16(f + 2), w = r16(f + 8), h = r16(f + 10), anims = this.r32(f + 0x18), images = this.r32(f + 0x1c), bytes = w * h / 2; let pal = 0;
+      if (tag === 0x1124) { if (g >= 512) pal = this.r32(0x09af06d8 + (g - 512) * 8); } else for (let t = 0x096ddb9c; t < 0x096de400; t += 8) { const q = r16(t + 4); if (q === 0x11ff) break; if (q === tag) { pal = this.r32(t); break; } }
+      if (ok(pal) && ok(anims) && ok(images) && w <= 64 && h <= 64 && (this.r32(images + 4) & 0xffff) === bytes) { const c = this.lz(pal, 32), rgb = new Uint16Array(16).map((_, i) => c[i * 2] | c[i * 2 + 1] << 8);
+        const frame = k => { const t = this.r32(anims + k * 4); if (!ok(t)) return null; const v = this.r32(t), im = v & 0xffff; if (im > 200) return null; const src = this.r32(images + im * 8); return ok(src) && (this.r32(images + im * 8 + 4) & 0xffff) === bytes ? { src: rom + src - 0x08000000, bytes, flip: v >> 22 & 1, im, first: rom + this.r32(images) - 0x08000000 } : null; };
+        const f4 = [0, 1, 2, 3].map(frame), sided = f4.every(f => f) && f4[0].im !== f4[1].im && f4[2].im !== f4[0].im && f4[2].im !== f4[1].im && (f4[3].im !== f4[2].im || f4[3].flip !== f4[2].flip); if (sided) out = { key: pal, w, h, rgb, frame, sided, turns: sided }; } }
+    this.kinds.set(g, out); return out; }
 
   // The characters themselves, from the game's own list of them: where they are, which way they face, and their pictures from every side.
   // Returns pieces like sprites() does, plus see(d): the picture for facing d (0 down, 1 up, 2 left, 3 right).
@@ -344,20 +374,20 @@ for (const [s, h] of cells) { if (s <= 0) continue; const u = uvOf(s), z = base 
     const read = at => {                                       // one of the game's sprite records
       const anims = dv.getUint32(at + 8, true), images = dv.getUint32(at + 12, true), n = dv.getUint8(at + 0x2a), step = dv.getUint8(at + 0x2b), a0 = dv.getUint16(at, true), a1 = dv.getUint16(at + 2, true), a2 = dv.getUint16(at + 4, true); if (!rom(anims) || !rom(images) || a0 >> 14 > 2) return null;
       const [w, h] = SZ[a0 >> 14][a1 >> 14], bytes = w * h / 2; if ((this.r32(images + 4) & 0xffff) !== bytes) return null;
-      const frame = (k, c) => { const t = this.r32(anims + k * 4); if (!rom(t)) return null; const v = this.r32(t + c * 4), im = v & 0xffff; if (im > 200) return null; const src = this.r32(images + im * 8); return rom(src) && (this.r32(images + im * 8 + 4) & 0xffff) === bytes ? { src: this.rom + src - 0x08000000, bytes, flip: v >> 22 & 1, im } : null; };
+      const frame = (k, c) => { const t = this.r32(anims + k * 4); if (!rom(t)) return null; const v = this.r32(t + c * 4), im = v & 0xffff; if (im > 200) return null; const src = this.r32(images + im * 8); return rom(src) && (this.r32(images + im * 8 + 4) & 0xffff) === bytes ? { src: this.rom + src - 0x08000000, bytes, flip: v >> 22 & 1, im, first: this.rom + this.r32(images) - 0x08000000 } : null; };
       // four real sides: down and up differ, right is left mirrored or a picture of its own
       const f4 = [0, 1, 2, 3].map(k => frame(k, 0)), sided = f4.every(f => f) && f4[0].im !== f4[1].im && f4[2].im !== f4[0].im && f4[2].im !== f4[1].im && (f4[3].im !== f4[2].im || f4[3].flip !== f4[2].flip), turns = sided && n < 24;
-      return { w, h, tile: a2 & 1023, pal: a2 >> 12, fx: a1 >> 12 & 1, x0: s16(at + 0x20) + s8(at + 0x28), y0: s16(at + 0x22) + s8(at + 0x29), dx: s16(at + 0x24), dy: s16(at + 0x26), oamx: a1 & 511, oamy: a0 & 255, dir: turns ? n & 3 : 0, see: d => turns ? frame((n & ~3) + d, step) : null, sided };
+      return { w, h, tile: a2 & 1023, pal: a2 >> 12, fx: a1 >> 12 & 1, x0: s16(at + 0x20) + s8(at + 0x28), y0: s16(at + 0x22) + s8(at + 0x29), dx: s16(at + 0x24), dy: s16(at + 0x26), oamx: a1 & 511, oamy: a0 & 255, dir: turns ? n & 3 : 0, see: d => turns ? frame((n & ~3) + d, step) ?? frame((n & ~3) + d, 0) ?? f4[d] : null, sided };
     };
     const S = this.spots ??= World.SPOTS.find(q => { const o = ew + q.obj, id = dv.getUint8(o + q.id); return dv.getUint8(o) & 1 && id < 64 && rom(dv.getUint32(ew + q.spr + id * 0x44 + 12, true)); }); if (!S) return out;
     const one = this.reg(0) >> 6 & 1; if (!one || !(dv.getUint8(ew + S.obj) & 1)) return out;
     let ox = 0, oy = 0; const taken = new Set();
     for (let e = 0; e < 16; e++) { const o = ew + S.obj + e * 0x24, fl = dv.getUint32(o, true); if (!(fl & 1)) { if (!e) return out; continue; } const id = dv.getUint8(o + S.id); if (id > 63) continue; const p = read(ew + S.spr + id * 0x44); if (!p) { if (!e) return out; continue; } taken.add(id);
       if (!e) { ox = (p.oamx - p.x0 - p.dx) << 23 >> 23; oy = (p.oamy - p.y0 - p.dy) << 24 >> 24; }
-      if (fl & 0x2000) continue; out.push({ ...p, i: e, me: !e, x: p.x0 + p.dx + ox, y: p.y0 + p.dy + oy, foot: p.y0 + oy + p.h, lift: Math.max(0, -p.dy) / 16 }); }
+      const gone = !!(fl & 0x2000); if (gone && !e) continue; out.push({ ...p, i: e, id: S.obj === 0x5cd4 ? dv.getUint8(o + 8) : e, gone, me: !e, x: p.x0 + p.dx + ox, y: p.y0 + p.dy + oy, foot: p.y0 + oy + p.h, lift: Math.max(0, -p.dy) / 16 }); }
     // whatever the player rides or surfs on turns with the player
     const me = out[0]?.me && out[0]; if (me) for (let id = 0; id < 64; id++) { if (taken.has(id)) continue; const at = ew + S.spr + id * 0x44; if (!(dv.getUint8(at + 0x3e) & 1) || dv.getUint8(at + 0x3e) & 4) continue; const p = read(at); if (!p || !p.sided || p.w < 32) continue; const x = p.x0 + p.dx + ox, y = p.y0 + p.dy + oy; if (Math.abs(x + p.w / 2 - me.x - me.w / 2) < 9 && Math.abs(y + p.h - me.foot) < 14) { out.push({ ...p, i: 40, ride: true, x, y, foot: me.foot - .5, lift: 0 }); break; } }
-    return out;
+    out.extra = []; out.rows = []; this.away(out, S); return out;
   }
 
   // text boxes and menus: background 0 plus front-most sprites, as RGBA 240x160

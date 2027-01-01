@@ -5,6 +5,7 @@ import { faceOf } from './models.js';
 import { flowers, blossoms, shadow } from './nature.js';
 import { tree as grow, palmTree, turned, tufted, unshade, apart, outsideOf, squareName, body, posts } from './outside.js';
 import { keyOf } from './furniture.js';
+import { BUILDINGS, printOf, raise as erect } from './buildings.js';
 const E = .02, SIZE = 2048;
 
 export function build(w, m) {
@@ -62,6 +63,12 @@ export function build(w, m) {
     if (out < 0) { if (kind[i] === K.bush || C.sets.flower.has(id[i])) out = 1; else { let g = 0; const own = C.s.plain.filter(b => !damp(b) && seamless(b)).map(b => [match(id[i], b), b]).sort((p, q) => q[0] - p[0])[0]; if (own && own[0] > .06 && !damp(id[i])) { seat.set(i, own[1]); return own[1]; } for (let l = 0; l < 2; l++) for (let k = 0; k < 4; k++) if (lawn.has(w.entry(T, id[i], l, k) & 1023)) g++; out = g > 1 ? 1 : floorNear(i); } }
     // nothing open nearby: no water under something that is not drawn on water
     if (watery(out) && !watery(id[i]) && match(id[i], out) < .05) { const g = [1, land].filter(g => !watery(g)); if (g.length) out = tree[i] && g[0] === 1 ? 1 : g.sort((p, q) => match(id[i], q) - match(id[i], p))[0]; } seat.set(i, out); return out; };
+  // designs that were taken apart by hand; the scraps of them that the survey took for something else go
+  const known = comps.map(c => c.type === 'thing' || c.type === 'mass' || c.x1 - c.x0 < 2 ? null : BUILDINGS[printOf(c, W, i => w.compose(T, id[i], [0, 1, 2]), T.rgb)] ?? null), rooms = comps.flatMap((c, k) => known[k] ? [[c.x0 + known[k].at[0], c.y0 + known[k].at[1], ...known[k].size, c]] : []);
+  const site = new Int32Array(N); for (const [x, y, , , c] of rooms) { const q = known[comps.indexOf(c)].yard; if (q) c.h = h[(y + q[1]) * W + x + q[0]]; } for (const [x, y, , , c] of rooms) for (const [a, b, e, f] of known[comps.indexOf(c)].clear ?? []) for (let Y = b; Y < f; Y++) for (let X = a; X < e; X++) { const i = (y + Y) * W + x + X; const g = known[comps.indexOf(c)].lawn; site[i] = g ? (y + g[1]) * W + x + g[0] + 2 : 1; h[i] = c.h ?? h[i]; }
+  for (let i = 0; i < N; i++) if (site[i]) kind[i] = K.floor;
+  // the ground below it: what lies open nearest by
+  const plot = i => { const x = i % W, y = i / W | 0; let best = -1, d = 99; for (let b = -4; b < 5; b++) for (let a = -9; a < 10; a++) { const X = x + a, Y = y + b, j = Y * W + X, e = Math.abs(a) + Math.abs(b) * 2.2; if (X < 0 || Y < 0 || X >= W || Y >= H || e >= d || site[j] || kind[j] !== K.floor || hard[j] || m.over[j] || tree[j] || m.base.has(j) || C.sets.flower.has(id[j]) || rooms.some(([p, q, r, s]) => X >= p && Y >= q && X < p + r && Y < q + s)) continue; best = j; d = e; } return best < 0 ? under(i) : id[best]; };
   const lift = new Float32Array(N), deck = i => h[i] + lift[i], mass = new Uint8Array(N); for (const c of comps) if (c.type === 'mass') for (const i of c.cells) if (hard[i]) { mass[i] = 1; lift[i] = 1; }
   for (let i = 0; i < N; i++) if (kind[i] === K.hedge) lift[i] = .7; else if (ridge[i] && m.cliff(i) !== 's') lift[i] = .45; else if (water(i) && kind[i] === K.floor && !m.cliff(i) || kind[i] === K.floor && !m.cliff(i) && !tree[i] && !m.bridge[i] && watery(id[i]) || kind[i] === K.wet || C.sets.wet.has(m.base.get(i)) || m.base.get(i) === 299 || (kind[i] === K.solid && !mass[i] || kind[i] === K.rock) && watery(under(i))) lift[i] = -.22;
   const pale = new Map(), sandy = b => { if (!pale.has(b)) { let n = 0; for (const p of w.compose(T, b, [0, 1])) { const c = T.rgb[p]; const R = c & 31, G = c >> 5 & 31, B = c >> 10 & 31; if (R > 24 && G > 22 && B < R - 2 || B > R + 6 && B > G + 2) n++; } pale.set(b, n > 128); } return pale.get(b); };   // beaches, whirlpools and deep water run into the sea, they have no bank
@@ -86,6 +93,7 @@ export function build(w, m) {
     if (kd === K.hedge || mass[i]) { const q = slot(b, 'all'); if (q) quad([x, t, y], [x + 1, t, y], [x + 1, t, y + 1], [x, t, y + 1], box(q), -1, 1); layers = 0; }
     else if (kd === K.stairs) layers = 3; else if (kd === K.wet) layers = 2;
     else if (kd === K.cliff) { b = m.cliff(i) === 't' && !m.over[i] && !C.sets.corner.has(id[i]) ? id[i] : m.cliff(i) === 't' ? topAt(i) : topOf(i); }
+    else if (site[i]) b = site[i] > 1 ? id[site[i] - 2] : plot(i);
     else if (kd !== K.floor || (hard[i] && !water(i)) || C.sets.flower.has(b) || C.sets.base.has(b) || beh[i] === 2) { if (hard[i] && (kd === K.solid || kd === K.rock) && ownGround(b)) layers = 1; else b = under(i); }
     else if (m.base.has(i)) b = under(i);
     else if (tree[i]) { skip = C.tree; if ([0, 1].every(l => [0, 1, 2, 3].every(k => { const n = w.entry(T, b, l, k) & 1023; return !C.ink(n) || skip.has(n); }))) { b = under(i); skip = null; } }
@@ -280,8 +288,10 @@ export function build(w, m) {
   const leafage = px => { let n = 0, q = 0; for (const k of px) if (k) { const c = T.rgb[k]; n++; if ((c >> 5 & 31) > (c & 31) + 3 && (c >> 5 & 31) > (c >> 10 & 31) + 2) q++; } return q > n * .8; };
   // --- buildings ------------------------------------------------------------------
   const made = new Map();
-  for (const c of comps) {
-    c.v0 = v.length; if (c.type === 'mass') continue; if (c.type === 'canopy') { canopy(c); continue; } const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1, set = new Set(c.cells), grid = Array.from({ length: ch }, (_, y) => Array.from({ length: cw }, (_, x) => { const i = (c.y0 + y) * W + c.x0 + x; return set.has(i) ? id[i] : -1; }));
+  for (const [ci, c] of comps.entries()) {
+    c.v0 = v.length; if (rooms.some(([x, y, a, b, o]) => { const [p, q, r, s] = known[comps.indexOf(o)].zone ?? [0, 0, a, b]; return o !== c && c.x0 >= x + p && c.y0 >= y + q && c.x1 < x + p + r && c.y1 < y + q + s; })) continue;
+    if (known[ci]) { const b = known[ci], X = c.x0 + b.at[0], Y = c.y0 + b.at[1], grid = Array.from({ length: b.size[1] }, (_, y) => Array.from({ length: b.size[0] }, (_, x) => id[(Y + y) * W + X + x])); if (erect(b, picture(grid, [0, 1, 2]), store, into(v, X, c.h ?? 0, Y))) continue; }
+    if (c.type === 'mass') continue; if (c.type === 'canopy') { canopy(c); continue; } const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1, set = new Set(c.cells), grid = Array.from({ length: ch }, (_, y) => Array.from({ length: cw }, (_, x) => { const i = (c.y0 + y) * W + c.x0 + x; return set.has(i) ? id[i] : -1; }));
     const bed = c.type === 'thing' && c.cells.every(i => hard[i]) ? under(c.cells[c.cells.length - 1]) : -1, sea = bed >= 0 && watery(bed), key = grid.map(r => r.join()).join('|') + (sea ? '~' : ''); let p = made.get(key);
     if (!p) { const px = picture(grid, c.type === 'thing' ? [1, 2] : [0, 1, 2]); if (c.type === 'thing') cut(px, cw * 16, ch * 16, sea ? hues(bed) : tones); else { const free = new Uint8Array(px.length); grid.forEach((q, y) => q.forEach((k, x) => { if (k < 0) return; const o = loose(k); for (let i = 0; i < 256; i++) free[(y * 16 + (i >> 4)) * cw * 16 + x * 16 + (i & 15)] = o[i]; })); cut(px, cw * 16, ch * 16, grass, free); } p = { px, r: store(px, cw * 16, ch * 16) }; made.set(key, p); } if (!p.r) continue;
     const pw = cw * 16, ph = ch * 16, { px, r } = p, g = c.h ?? 0;

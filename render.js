@@ -1,9 +1,10 @@
 // WebGL2 renderer for the diorama. Colours come from the game's live palette, so night, fades and flashes carry over.
 import { Figures } from './figures.js';
+import { doll, known } from './doll.js';
 const VS = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec2 t; layout(location=2) in vec3 k; layout(location=3) in vec3 at;
-uniform mat4 M; uniform vec3 eye; uniform vec2 spin; out vec3 at3; centroid out vec2 uv; flat out float pal; out float sh; out float dist; flat out float al;
-void main(){ uv=t; pal=k.x; sh=k.y; al=k.z; vec2 r=spin.x>1.5?vec2(1.,0.):spin; vec3 q=vec3(p.x*r.x+p.z*r.y,p.y,p.z*r.x-p.x*r.y)+at; dist=length(q-eye); at3=q; gl_Position=M*vec4(q,1.);
+uniform mat4 M; uniform vec3 eye; uniform vec2 spin; uniform vec4 move; out vec3 at3; centroid out vec2 uv; flat out float pal; out float sh; out float dist; flat out float al;
+void main(){ uv=t; pal=k.x; sh=k.y; al=k.z; vec2 r=spin.x>1.5?vec2(1.,0.):spin; vec3 q=vec3(p.x*r.x+p.z*r.y,p.y,p.z*r.x-p.x*r.y)+(move.w>.5?at:move.xyz); dist=length(q-eye); at3=q; gl_Position=M*vec4(q,1.);
   // walls of rooms only show the side that faces into the room: al = -(1+way*1000+place)
   if(al<-.5){ float c=-al-1., w=floor(c/1000.); c-=w*1000.; bool on=w<.5?eye.z>c:w<1.5?eye.z<c:w<2.5?eye.x>c:w<3.5?eye.x<c:spin.x>1.5; al=0.; if(!on) gl_Position=vec4(2.,2.,2.,1.); } }`;
 const FS = `#version 300 es
@@ -35,14 +36,14 @@ export class Renderer {
     this.c = canvas; const gl = this.gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' }); if (!gl) throw Error('webgl2');
     const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); return x; };
     const P = this.P = gl.createProgram(); gl.attachShader(P, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(P, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(P); gl.useProgram(P);
-    this.u = Object.fromEntries(['M', 'eye', 'bg', 'atlas', 'obj', 'colors', 'sky', 'fog', 'fade', 'spin', 'hero', 'from', 'base', 'veil', 'tint'].map(n => [n, gl.getUniformLocation(P, n)]));
+    this.u = Object.fromEntries(['M', 'eye', 'bg', 'atlas', 'obj', 'colors', 'sky', 'fog', 'fade', 'spin', 'hero', 'from', 'base', 'veil', 'tint', 'move'].map(n => [n, gl.getUniformLocation(P, n)]));
     ['bg', 'atlas', 'obj', 'colors'].forEach((n, i) => gl.uniform1i(this.u[n], i));
     const tex = (unit, fmt, w, h, f, t) => { const x = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, x); gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST); for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE); return x; };
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    tex(0, gl.R8UI, 256, 256); tex(1, gl.R8UI, 2048, 2048); tex(2, gl.R8UI, 256, 256); tex(3, gl.RGBA8, 512, 1);
+    tex(0, gl.R8UI, 256, 256); tex(1, gl.R8UI, 2048, 2048); tex(2, gl.R8UI, 256, 256); tex(3, gl.RGBA8, 1024, 1);
     const vao = () => { const a = gl.createVertexArray(), b = gl.createBuffer(); gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, b); [[0, 3, 0], [1, 2, 12], [2, 3, 20]].forEach(([l, n, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 32, o); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ib ??= gl.createBuffer()); return { a, b }; };
     this.figures = new Figures(); this.poses = new Map(); this.vao = vao; this.many = []; this.world = vao(); this.actors = vao(); this.quads = 0; this.cap = 0;
-    this.tiles = [new Uint8Array(65536), new Uint8Array(65536)]; this.colors = new Uint8Array(2048); this.dyn = new Float32Array(32 * 4096);
+    this.tiles = [new Uint8Array(65536), new Uint8Array(65536)]; this.colors = new Uint8Array(4096); this.dyn = new Float32Array(32 * 4096);
     this.yaw = 0; this.pitch = .86; this.zoom = 1; this.chase = false; this.low = .6; this.near = 1; this.raise = 0;   // chase: the camera walks behind the character
     this.eyes = false; this.head = 0; this.turn = 0; this.lookYaw = 0; this.lookPitch = 0; this.step = 0;   // first person: head is the way the character faces, look* is the finger's offset
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
@@ -63,9 +64,10 @@ gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.atlasW
     gl.activeTexture(gl.TEXTURE0); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 256, gl.RED_INTEGER, gl.UNSIGNED_BYTE, this.tiles[0]);
     gl.activeTexture(gl.TEXTURE2); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 256, gl.RED_INTEGER, gl.UNSIGNED_BYTE, this.tiles[1]);
     for (let i = 0; i < 512; i++) { const c = w.dv.getUint16(w.pal + i * 2, true); col[i * 4] = (c & 31) * 8.226; col[i * 4 + 1] = (c >> 5 & 31) * 8.226; col[i * 4 + 2] = (c >> 10 & 31) * 8.226; col[i * 4 + 3] = 255; }
-    gl.activeTexture(gl.TEXTURE3); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 512, 1, gl.RGBA, gl.UNSIGNED_BYTE, col);
     // sky follows the time of day: compare the live palette with the untinted one
     const raw = w.map.T.rgb; let a = [0, 0, 0], b = [1, 1, 1]; for (let i = 1; i < 208; i++) for (let k = 0; k < 3; k++) { a[k] += col[i * 4 + k] / 8.226; b[k] += raw[i] >> k * 5 & 31; }
+    (w.extra ?? []).forEach((rgb, n) => { for (let i = 0; i < 16; i++) for (let k = 0; k < 3; k++) col[(512 + n * 16 + i) * 4 + k] = Math.min(255, (rgb[i] >> k * 5 & 31) * 8.226 * Math.min(1, a[k] / b[k])); });     // people too far away for the game to have their colours loaded
+    gl.activeTexture(gl.TEXTURE3); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1024, 1, gl.RGBA, gl.UNSIGNED_BYTE, col);
     const base = w.map.indoor ? [.05, .05, .07] : [.62, .84, .95], sky = base.map((v, k) => Math.min(1, v * Math.min(1.15, a[k] / b[k])));
     // camera
     const cx = w.cam.px / 16 + 7.5 + pad, cz = w.cam.py / 16 + 5.5 + pad, asp = W / H, fp = this.eyes, ch = this.chase && !fp, fov = fp ? (asp < 1 ? 1.3 : 1.0) : ch ? (asp < 1 ? 1.02 : .82) : .62, f = 1 / Math.tan(fov / 2);
@@ -85,24 +87,25 @@ gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.atlasW
     gl.uniformMatrix4fv(this.u.M, false, mul(Pm, V)); gl.uniform3fv(this.u.eye, eye); gl.uniform3fv(this.u.sky, sky); const f0 = fp ? 9 : ch ? dist + 8 : dist + 7 + (1 - Math.min(1, pitch / .86)) * 5, f1 = fp ? 27 : ch ? 33 : dist + 22 + (1 - Math.min(1, pitch / .86)) * 8; gl.uniform2f(this.u.fog, f0, f1);
     gl.uniform3fv(this.u.from, eye); gl.uniform4f(this.u.hero, cx, gy + .75, cz - .1, fp || this.fit ? 0 : ch ? 1.15 : 1.25);
     const bld = w.reg(0x50) >> 6 & 3, by = Math.min(16, w.reg(0x54) & 31) / 16; gl.uniform2f(this.u.fade, bld === 2 ? 1 : 0, bld >= 2 ? by : 0);
-    gl.uniform1f(this.u.base, 0); gl.uniform1f(this.u.veil, 0); gl.uniform3f(this.u.tint, ...[0, 1, 2].map(k => Math.min(1.1, a[k] / b[k]))); gl.uniform2f(this.u.spin, fp ? 2 : 1, 0); gl.bindVertexArray(this.world.a); gl.vertexAttrib3f(3, 0, 0, 0); gl.drawElements(gl.TRIANGLES, this.quads * 6, gl.UNSIGNED_INT, 0);
+    gl.uniform1f(this.u.base, 0); gl.uniform1f(this.u.veil, 0); gl.uniform3f(this.u.tint, ...[0, 1, 2].map(k => Math.min(1.1, a[k] / b[k]))); gl.uniform2f(this.u.spin, fp ? 2 : 1, 0); gl.bindVertexArray(this.world.a); gl.uniform4f(this.u.move, 0, 0, 0, 0); gl.drawElements(gl.TRIANGLES, this.quads * 6, gl.UNSIGNED_INT, 0);
     // only the repeated objects inside the fog distance, refreshed when the camera has moved
     const reach = f1, here = `${Math.round(cx)},${Math.round(cz)},${Math.round(yaw * 6)},${Math.round(dist)},${Math.round(pitch * 8)},${fp}`;
+    gl.uniform4f(this.u.move, 0, 0, 0, 1);
     for (const g of this.many) {
       if (here !== this.seen) { let n = 0; for (let i = 0; i < g.pos.length; i += 3) { const dx = g.pos[i] - eye[0], dz = g.pos[i + 2] - eye[2], along = -(dx * sy + dz * cy); if (along < -3 || dx * dx + dz * dz > reach * reach || Math.abs(dx * cy - dz * sy) > 5 + along * (fp ? 1.3 : .75) * Math.max(.55, asp)) continue; g.buf[n * 3] = g.pos[i]; g.buf[n * 3 + 1] = g.pos[i + 1]; g.buf[n * 3 + 2] = g.pos[i + 2]; n++; } g.n = n; gl.bindBuffer(gl.ARRAY_BUFFER, g.o); gl.bufferData(gl.ARRAY_BUFFER, g.buf.subarray(0, n * 3), gl.DYNAMIC_DRAW); }
       if (g.n) { gl.uniform2f(this.u.spin, g.spin ? cy : 1, g.spin ? sy : 0); gl.bindVertexArray(g.a); gl.drawElementsInstanced(gl.TRIANGLES, g.quads * 6, gl.UNSIGNED_INT, 0, g.n); }
     }
-    this.seen = here; gl.vertexAttrib3f(3, 0, 0, 0); gl.uniform2f(this.u.spin, 1, 0);
+    this.seen = here; gl.uniform4f(this.u.move, 0, 0, 0, 0); gl.uniform2f(this.u.spin, 1, 0);
     // characters: upright cards that turn with the camera and show the side the camera sees
     let q = 0; const D = this.dyn, E = .02, one = w.reg(0) >> 6 & 1, cxs = w.cam.px / 16 + pad, czs = w.cam.py / 16 + pad;
     gl.uniform4f(this.u.hero, 0, 0, 0, 0); gl.uniform2f(this.u.spin, 1, 0);
     const card = (P, uv, pal, sh, al) => { if (q >= 4000) return; for (let k = 0; k < 4; k++) D.set([...P[k], uv[k * 2], uv[k * 2 + 1], pal, sh, al], q * 32 + k * 8); q++; };
     const seen = Math.round(-yaw / (Math.PI / 2)), ANIM = [1, 3, 0, 2], WAYS = [2, 0, 3, 1];      // compass 0 north 1 east 2 south 3 west <-> the game's down, up, left, right
-    let touched = false; const solid = []; const folk = (w.folk ?? []).map(p => { if (p.sided) { const f = p.see(0), b = p.see(1), s = p.see(2); if (f && b && s) { solid.push({ ...p, fig: this.figure(w, p, f, b, s) }); return p; } } const f = p.see(ANIM[((WAYS[p.dir] - seen) % 4 + 4) % 4]); if (f) { this.redraw(w.u8, f.src, p.tile, f.bytes); touched = true; } return { ...p, fx: f ? f.flip : p.fx }; });
+    let touched = false; const solid = []; const unseen = [], folk = (w.folk ?? []).filter(p => { if (!p.far) return true; const x = cxs + (p.x + p.w / 2) / 16 - eye[0], z = czs + p.foot / 16 - eye[2], along = -(x * sy + z * cy); const yes = along > -1 && x * x + z * z < f1 * f1 && Math.abs(x * cy - z * sy) < 3 + along * (fp ? 1.3 : .75) * Math.max(.55, asp); if (!yes) unseen.push(p.id); return yes; }).map(p => { if (p.sided) { const f = p.see(0), b = p.see(1), s = p.see(2); if (f && b && s) { solid.push({ ...p, fig: this.figure(w, p, f, b, s) }); return p; } } const f = p.see(ANIM[((WAYS[p.dir] - seen) % 4 + 4) % 4]); if (f) { this.redraw(w.u8, f.src, p.tile, f.bytes); touched = true; } return { ...p, fx: f ? f.flip : p.fx }; });
     if (touched) { gl.activeTexture(gl.TEXTURE2); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 256, gl.RED_INTEGER, gl.UNSIGNED_BYTE, this.tiles[1]); }
     const between = s => { const x = cxs + (s.x + s.w / 2) / 16 - cx, z = czs + s.foot / 16 - cz, along = x * sy + z * cy; return !fp && !s.me && !s.ride && along > .3 && along < dist * cp && (along * sp < .42 * cp || dist * cp - along < 1.4) && Math.abs(x * cy - z * sy) < .75; }, near2 = s => (s.x / 16) * sy + (s.foot / 16) * cy; folk.sort((a, b) => near2(a) - near2(b)); const all = folk.filter(p => !solid.some(s => s.i === p.i)).concat(stand.sort((p, r) => r.ghost - p.ghost || p.i - r.i));
     // a soft shadow keeps everyone on the ground
-    for (const p of folk) { if (p.ride || fp && p.me) continue; const x = cxs + (p.x + p.w / 2) / 16, z = czs + p.foot / 16 - .3, y = w.heightAt(x, z) + .035, R = Math.min(.5, p.w / 40); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, pt = t => [x + Math.cos(t) * R, y, z + Math.sin(t) * R * .8]; card([[x, y, z], pt(a), pt(a + Math.PI / 4), pt(a + Math.PI / 2)], [0, 0, 0, 0, 0, 0, 0, 0], -2, 1, .72); } }
+    for (const p of folk) { if (p.ride || p.gone || fp && p.me) continue; const x = cxs + (p.x + p.w / 2) / 16, z = czs + p.foot / 16 - .3, y = w.heightAt(x, z) + .035, R = Math.min(.5, p.w / 40); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, pt = t => [x + Math.cos(t) * R, y, z + Math.sin(t) * R * .8]; card([[x, y, z], pt(a), pt(a + Math.PI / 4), pt(a + Math.PI / 2)], [0, 0, 0, 0, 0, 0, 0, 0], -2, 1, .72); } }
     for (const s of all) {
       if (fp && (s.me || s.ride || !s.see && Math.abs(s.x + s.w / 2 - 120) < 10 && s.foot > 78 && s.foot < 97)) continue;      // that is us
       const px = cxs + (s.x + s.w / 2) / 16, pz = czs + s.foot / 16, gh = w.heightAt(px, pz - .3) + (s.lift || 0) + (s.up || 0), away0 = fp ? Math.hypot(px - eye[0], pz - .5 - eye[2]) : 9; if (away0 < .7) continue;     // someone right in front is drawn a step back, so that they do not fill the whole view
@@ -116,14 +119,26 @@ gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.atlasW
         card(P, [ua, va, ub, va, ub, vb, ua, vb], 16 + s.pal, 1, veil);
       }
     }
-    for (const s of solid) { if (fp && (s.me || s.ride)) continue; const x = cxs + (s.x + s.w / 2) / 16, z = czs + s.foot / 16 - .36, y = w.heightAt(x, z + .06) + (s.lift || 0) - (s.ride ? .18 : 0); if (fp && Math.hypot(x - eye[0], z - eye[2]) > 24) continue;
-      const want = [0, Math.PI, -Math.PI / 2, Math.PI / 2][s.dir], o = this.poses.get(s.i) ?? { a: want }; const gap = Math.atan2(Math.sin(want - o.a), Math.cos(want - o.a)); o.a = Math.abs(gap) < .02 || Math.abs(x - (o.x ?? x)) + Math.abs(z - (o.z ?? z)) > 2 ? want : o.a + gap * .34; o.x = x; o.z = z; this.poses.set(s.i, o);
+    // nobody pops in or out: whoever the game hides or forgets fades away where they stood
+    const fade = this.fading ??= new Map(), here2 = w.met?.key ?? w.version, fresh = this.place !== here2; this.place = here2; this.tick = (this.tick || 0) + 1; if (fresh) fade.clear();
+    for (const s of solid) { const k = s.me || s.ride ? null : s.id ?? s.i; if (k === null) continue; const o = fade.get(k) ?? { a: fresh ? 1 : 0 }; if (s.gone) { o.a -= .1; if (o.a <= 0) o.a = 0; } else o.a = Math.min(1, o.a + .1); o.s = s; o.X = w.cam.px + s.x; o.Y = w.cam.py + s.y; o.F = w.cam.py + s.foot; o.t = this.tick; s.show = o.a; fade.set(k, o); }
+    for (const k of unseen) fade.set(k, { a: 1, t: this.tick });
+    for (const [k, o] of fade) if (o.t !== this.tick) { o.a -= .1; if (o.a <= 0 || !o.s) fade.delete(k); else solid.push({ ...o.s, x: o.X - w.cam.px, y: o.Y - w.cam.py, foot: o.F - w.cam.py, show: o.a }); }
+    for (const s of solid) { if (fp && (s.me || s.ride) || s.show <= 0) continue; const x = cxs + (s.x + s.w / 2) / 16, z = czs + s.foot / 16 - .36, y = w.heightAt(x, z + .06) + (s.lift || 0) - (s.ride ? .18 : 0); if (fp && Math.hypot(x - eye[0], z - eye[2]) > 24) continue;
+      const want = [0, Math.PI, -Math.PI / 2, Math.PI / 2][s.dir], o = this.poses.get(s.id ?? s.i) ?? { a: want }; const gap = Math.atan2(Math.sin(want - o.a), Math.cos(want - o.a)); o.a = Math.abs(gap) < .02 || Math.abs(x - (o.x ?? x)) + Math.abs(z - (o.z ?? z)) > 2 ? want : o.a + gap * .34; o.x = x; o.z = z; this.poses.set(s.id ?? s.i, o);
       const m = s.fig; if (!m.a) { const { a, b } = this.vao(); gl.bufferData(gl.ARRAY_BUFFER, m.verts, gl.STATIC_DRAW); m.a = a; m.b = b; m.drop = () => { gl.deleteVertexArray(a); gl.deleteBuffer(b); }; } this.index(m.quads);
-      gl.uniform2f(this.u.spin, Math.cos(o.a), Math.sin(o.a)); gl.uniform1f(this.u.base, 256 + s.pal * 16); gl.uniform1f(this.u.veil, between(s) ? .5 : 0); gl.bindVertexArray(m.a); gl.vertexAttrib3f(3, x, y, z); gl.drawElements(gl.TRIANGLES, m.quads * 6, gl.UNSIGNED_INT, 0); }
+      gl.uniform2f(this.u.spin, Math.cos(o.a), Math.sin(o.a)); gl.uniform1f(this.u.base, 256 + s.pal * 16); gl.uniform1f(this.u.veil, Math.max(between(s) ? .5 : 0, 1 - (s.show ?? 1))); gl.bindVertexArray(m.a); gl.uniform4f(this.u.move, x, y, z, 0); gl.drawElements(gl.TRIANGLES, m.quads * 6, gl.UNSIGNED_INT, 0); }
     gl.uniform2f(this.u.spin, 1, 0); gl.uniform1f(this.u.veil, 0); gl.uniform1f(this.u.base, 0);
-    if (q) { this.index(q); gl.bindVertexArray(this.actors.a); gl.vertexAttrib3f(3, 0, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, this.actors.b); gl.bufferData(gl.ARRAY_BUFFER, D.subarray(0, q * 32), gl.DYNAMIC_DRAW); gl.drawElements(gl.TRIANGLES, q * 6, gl.UNSIGNED_INT, 0); }
+    if (q) { this.index(q); gl.bindVertexArray(this.actors.a); gl.uniform4f(this.u.move, 0, 0, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, this.actors.b); gl.bufferData(gl.ARRAY_BUFFER, D.subarray(0, q * 32), gl.DYNAMIC_DRAW); gl.drawElements(gl.TRIANGLES, q * 6, gl.UNSIGNED_INT, 0); }
   }
-  figure(w, p, f, b, s) { const lum = [], base = (256 + p.pal * 16) * 4; let tag = 0; for (let i = 0; i < 16; i++) { const c = this.colors, k = base + i * 4; lum.push((c[k] + c[k + 1] + c[k + 2]) / 8.226); if (lum[i] <= 24) tag |= 1 << i; } return this.figures.get(w.u8, f, b, s, p.w, p.h, lum, tag); }
+  // who this is, by the first picture of the set; people with a figure of their own do not need to be carved
+  who(w, p, f) { const at = f.first; this.names ??= new Map(); if (!this.names.has(at)) { let h = 7; for (let i = 0; i < f.bytes; i += 3) h = (Math.imul(h, 31) + w.u8[at + i]) | 0; this.names.set(at, (h >>> 0).toString(36)); } return known(this.names.get(at)); }
+  figure(w, p, f, b, s) { const n = p.h === 32 && p.w <= 32 && this.who(w, p, f); if (n) { const X = w.cam.px + p.x + p.w / 2 - 8, Y = w.cam.py + p.foot, go = (X & 15) || (Y & 15) || p.im > 2; return doll(n, go ? ((X + Y) / 32 % 1 + 1) % 1 : null); }
+    // what is black and what is not is decided once, in the best light seen so far, so that dusk and fades do not carve everyone again
+    const col = this.colors, base = (256 + p.pal * 16) * 4, now = Array.from({ length: 16 }, (_, i) => (col[base + i * 4] + col[base + i * 4 + 1] + col[base + i * 4 + 2]) / 8.226), top = Math.max(...now.slice(1)), kept = this.lums ??= new Map(), id = f.first + ',' + p.pal; let L = kept.get(id);
+    if (!L || top > L.top * 1.25) { L = { top, lum: now, tag: now.reduce((t, v, i) => v <= 24 ? t | 1 << i : t, 0) }; kept.set(id, L); }
+    // one new body a picture at most: the last one stands in meanwhile
+    const last = this.worn ??= new Map(), who = p.id ?? p.i; if (this.figures.has(f, b, s, L.tag) || this.carved !== this.tick || !last.get(who)?.live || last.get(who).of !== f.first) { if (!this.figures.has(f, b, s, L.tag)) this.carved = this.tick; const m = this.figures.get(w.u8, f, b, s, p.w, p.h, L.lum, L.tag); m.live = true; m.of = f.first; last.set(who, m); return m; } return last.get(who); }
   // put another picture of a character into our copy of the picture memory
   redraw(src, off, tile, bytes) { const out = this.tiles[1]; for (let t = 0; t < bytes / 32; t++) { const T = tile + t & 1023, X = (T & 31) * 8, Y = (T >> 5) * 8; for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) { const b = src[off + t * 32 + y * 4 + x], d = (Y + y) * 256 + X + x * 2; out[d] = b & 15; out[d + 1] = b >> 4; } } }
 }
