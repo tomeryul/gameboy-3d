@@ -49,30 +49,34 @@ welcome();
 let last = 0, acc = 0, playAt = 0;
 function tick(now) {
   requestAnimationFrame(tick); const dt = Math.max(0, Math.min(100, now - last)); last = now; if (paused) return;
-  acc += dt * FPS / 1000 * speed; let n = Math.min(Math.floor(acc), 4 * speed); acc -= Math.floor(acc); if (!n) return;
+  // in fast play a new direction starts at normal speed, so a tap is still one step
+  const pace = now - pressed < 220 ? 1 : speed; acc += dt * FPS / 1000 * pace; let n = Math.min(Math.floor(acc), 4 * pace); acc -= Math.floor(acc); if (!n) return;
   for (; n > 0; n--) { emu.frame(steer(keys | brief)); brief = 0; sound(); }
   paint();
 }
 // --- the arrows are relative to where the camera looks ----------------------------
 const WAY = [64, 16, 128, 32], Q = Math.PI / 2;                 // up, right, down, left on the pad = north, east, south, west
-let view = 'behind', eyes = false, way = 0, padWas = 0, tap = 0, held = 0, quiet = 999, menuOpen = false, lastCam = null, drift = [0, 0], heading = 0, walked = 0, dragged = 0;
+let pressed = -999, aim = null;                                  // when the arrows last changed; the quarter the camera is turning to, if it is
+let view = 'behind', eyes = false, way = 0, padWas = 0, tap = 0, held = 0, quiet = 999, menuOpen = false, lastCam = null, drift = [0, 0], heading = 0, dragged = 0;
 const turn = a => Math.atan2(Math.sin(a), Math.cos(a)), looks = () => ((Math.round(-(eyes ? gl.head + gl.lookYaw : gl.yaw) / Q) % 4) + 4) % 4;
 const face = w => { way = (w + 4) % 4; gl.head = -way * Q; };
 function steer(k) {
   if (shown !== '3d') { padWas = k & 0xF0; return k; }
+  if (fingers.size) dragged = 20; if (aim !== null && !eyes) { const gap = turn(-aim * Q - gl.yaw), s = Math.sign(gap) * Math.min(Math.abs(gap), (.01 + Math.abs(gap) * .13) / speed); gl.yaw = turn(gl.yaw + s); if (Math.abs(gap) < .002) aim = null; }
   const pad = k & 0xF0, rest = k & ~0xF0; if (menuOpen) { padWas = pad; tap = 0; return k; }   // choices in a text box use the arrows as usual
-  const hit = pad & ~padWas, changed = pad !== padWas; padWas = pad; quiet = pad || tap ? 0 : quiet + 1; if (dragged > 0) dragged--;
+  const hit = pad & ~padWas; const kept = padWas; padWas = pad; quiet = pad || tap ? 0 : quiet + 1; if (dragged > 0) dragged--;
   if (!eyes) {
-    if (!pad) { walked = 0; return k; }
-    // a direction stays what it was when it was pressed, also while the camera swings round behind the character; a finger that turns the camera takes the walk along
-    if (changed || dragged && Math.abs(turn(-heading * Q - gl.yaw)) > .95) { heading = looks(); walked = 0; }
-    walked++; let out = 0; for (let d = 0; d < 4; d++) if (pad & WAY[d]) out |= WAY[(heading + d) % 4];
-    if (view === 'behind' && !dragged && moving && walked > 12) { const side = pad & 16 ? 1 : pad & 32 ? 3 : pad & 64 ? 0 : 2; if (side !== 2) { const gap = turn(-(heading + side) * Q - gl.yaw); gl.yaw = turn(gl.yaw + Math.sign(gap) * Math.min(Math.abs(gap), .012 + Math.abs(gap) * .045)); } }
+    // up is always away from the camera. The camera turns only when it is asked to: by a finger, or by the two buttons, and then the walk turns with it.
+    // A view between two directions is set straight when the walk begins, so that the arrows and the picture agree.
+    if (!pad) return k;
+    if (aim !== null) heading = aim; else { if (hit === pad && !kept || dragged && Math.abs(turn(-heading * Q - gl.yaw)) > .95) heading = looks(); if (!dragged && Math.abs(turn(-heading * Q - gl.yaw)) > .002) aim = heading; }
+    let out = 0; for (let d = 0; d < 4; d++) if (pad & WAY[d]) out |= WAY[(heading + d) % 4];
     return rest | out;
   }
   if (hit && gl.lookYaw) { const w = looks(); gl.lookYaw = turn(gl.head + gl.lookYaw + w * Q); face(w); gl.turn = gl.head; }   // walk where the eyes already look
   const spin = d => { face(way + d); tap = 3; held = 0; gl.lookYaw = 0; }; if (pad && !dragged) gl.lookYaw *= .86;
-  if (hit & 32) spin(-1); else if (hit & 16) spin(1); else if (hit & 128) spin(2); else if (pad & 48 && ++held > 26) spin(pad & 32 ? -1 : 1);
+  // a thumb that slides from up to a side has to mean it: only a moment later does it turn
+  if (hit & 48 && kept) held = 18 * speed; else if (hit & 48) spin(pad & 32 ? -1 : 1); else if (hit & 128) spin(2); else if (pad & 48 && ++held > 26 * speed) spin(pad & 32 ? -1 : 1);
   if (tap > 0) { if (!moving) tap--; return rest | WAY[way]; }
   return pad & 64 ? rest | WAY[way] : rest;
 }
@@ -103,6 +107,7 @@ export function paint() {
     if (miss < 9 && world.cam && built === world.version && world.map) { sp = world.sprites(); const n = world.hud(hudBuf, sp.hud); menuOpen = n > 40 && world.menuCells > 12; if (n < 420 && gl.quads > 12) mode = '3d'; }
   }
   if (mode !== shown) { shown = mode; $('gl').hidden = $('hud').hidden = mode !== '3d'; $('flat').hidden = mode === '3d'; if (mode === '3d') size(); }
+  $('view').classList.toggle('walk', mode === '3d' && !eyes && !menuOpen);
   if (mode === '3d') { if (!miss) gl.draw(world, sp.stand, PAD); hud.putImageData(hudImg, 0, 0); }
   else { const s = new Uint8Array(emu.memory.buffer, emu.fbptr(), 153600), d = img.data; d.set(s); for (let i = 3; i < 153600; i += 4) d[i] = 255; flat.putImageData(img, 0, 0); }
 }
@@ -147,22 +152,23 @@ addEventListener('pagehide', () => keep(true)); document.addEventListener('visib
 
 // --- controls -------------------------------------------------------------------
 let brief = 0;                                                   // a tap shorter than one picture still counts
-const pad = controls($('pad'), (k, hit) => { keys = k; brief |= hit; if (hit) { ses.moved = true; audio?.resume(); } }, () => running && !paused);
+const pad = controls($('pad'), (k, hit) => { if ((k ^ keys) & k & 0xF0) pressed = performance.now(); keys = k; brief |= hit; if (hit) { ses.moved = true; audio?.resume(); } }, () => running && !paused);
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => fingers.delete(e.pointerId));
 const fingers = new Map(); let gap = 0; const closer = f => { if (gl.chase) gl.near = Math.min(1.9, Math.max(.5, gl.near * f)); else gl.zoom = Math.min(1.7, Math.max(.6, gl.zoom * f)); };
-$('view').addEventListener('pointerdown', e => { if (!e.target.closest('#tools')) fingers.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
+$('view').addEventListener('pointerdown', e => { if (!e.target.closest('#tools,.spin')) fingers.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
 $('view').addEventListener('pointermove', e => { const p = fingers.get(e.pointerId); if (!p || !gl) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; fingers.set(e.pointerId, [e.clientX, e.clientY]);
   if (fingers.size > 1) { const [a, b] = [...fingers.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) closer(g / gap); gap = g; }
-  else { dragged = 20; if (eyes) { gl.lookYaw = turn(gl.lookYaw + dx * .006); gl.lookPitch = Math.min(.9, Math.max(-.8, gl.lookPitch + dy * .004)); }
+  else { dragged = 20; aim = null; if (eyes) { gl.lookYaw = turn(gl.lookYaw + dx * .006); gl.lookPitch = Math.min(.9, Math.max(-.8, gl.lookPitch + dy * .004)); }
     else { gl.yaw = turn(gl.yaw - dx * .0075); if (gl.chase) gl.low = Math.min(1.2, Math.max(.08, gl.low + dy * .005)); else gl.pitch = Math.min(1.45, Math.max(.22, gl.pitch + dy * .005)); } } });
 $('view').addEventListener('wheel', e => { if (gl) closer(1 - e.deltaY * .001); }, { passive: true });
 document.addEventListener('gesturestart', e => e.preventDefault()); $('play').addEventListener('touchmove', e => e.preventDefault(), { passive: false });
 
+for (const [b, d] of [['tl', -1], ['tr', 1]]) $(b).onclick = () => { if (gl) aim = ((aim ?? looks()) + d + 4) % 4; };
 $('t3').onclick = () => { want3d = !want3d; $('t3').setAttribute('aria-pressed', want3d); miss = 99; };
 // three ways to look: from behind the character, through its eyes, and from above
 const VIEWS = { behind: 'מאחור', eyes: 'עיניים', above: 'מלמעלה' };
 const setView = v => { view = VIEWS[v] ? v : 'behind'; const old = gl && looks(); eyes = view === 'eyes' && !!gl;
-  if (gl) { gl.eyes = eyes; gl.chase = view === 'behind'; gl.gy = undefined; gl.lookYaw = gl.lookPitch = 0; if (eyes) { face(old); gl.turn = gl.head; tap = 3; } else gl.yaw = turn(-old * Q); }
+  if (gl) { gl.eyes = eyes; gl.chase = view === 'behind'; gl.gy = undefined; gl.lookYaw = gl.lookPitch = 0; if (eyes) { face(old); gl.turn = gl.head; tap = 3; } else gl.yaw = turn(-old * Q); aim = null; }
   $('eyes').textContent = VIEWS[view]; try { localStorage.setItem('view', view); } catch {} };
 $('eyes').onclick = () => { if (!want3d) { $('t3').click(); return; } const l = Object.keys(VIEWS); setView(l[(l.indexOf(view) + 1) % 3]); };
 $('fast').onclick = () => { speed = speed === 1 ? 3 : 1; $('fast').setAttribute('aria-pressed', speed > 1); };
@@ -184,7 +190,7 @@ $('menu').onclick = () => { pad.clear(); paused = true; $('note').textContent = 
 $('close').onclick = closeMenu;
 const sizes = $('sizes').querySelectorAll('button'), setSize = v => { document.documentElement.style.setProperty('--s', v); sizes.forEach(b => b.setAttribute('aria-pressed', b.value === v)); try { localStorage.setItem('pad', v); } catch {} size(); };
 sizes.forEach(b => b.onclick = () => setSize(b.value)); { let v; try { v = localStorage.getItem('pad'); } catch {} setSize([...sizes].some(b => b.value === v) ? v : '1'); }
-$('cam').onclick = () => { if (gl) { gl.yaw = 0; gl.pitch = .86; gl.zoom = gl.near = 1; gl.low = .6; gl.lookYaw = gl.lookPitch = 0; } $('close').click(); };
+$('cam').onclick = () => { if (gl) { aim = null; gl.yaw = 0; gl.pitch = .86; gl.zoom = gl.near = 1; gl.low = .6; gl.lookYaw = gl.lookPitch = 0; } $('close').click(); };
 $('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? 'הפעלת צליל' : 'השתקת צליל'; };
 $('reset').onclick = async () => { const b = $('reset'); if (!b.sure) { b.sure = true; b.textContent = 'להתחיל מהמסך הראשון? לחץ שוב'; setTimeout(() => { b.sure = false; b.textContent = 'הפעלת המשחק מחדש'; }, 5000); return; } go({ sav: emu.getSave(), at: Date.now() }); };
 $('load').onchange = async e => {
