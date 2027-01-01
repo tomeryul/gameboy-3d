@@ -73,6 +73,8 @@ export class World {
   entry(T, m, layer, i) { const k = m < PRIMARY ? 0 : 1; return this.r16(T.meta[k] + (k ? m - PRIMARY : m) * T.step + (layer * 4 + i) * 2); }
 
   // --- is the overworld on screen, and where is the camera? -----------------
+  // where the game itself says the character stands and looks: 0 north, 1 east, 2 south, 3 west
+  self() { const S = this.spots; if (!S) return null; const o = this.ew + S.obj; return { x: this.dv.getInt16(o + 0x10, true), y: this.dv.getInt16(o + 0x12, true), way: [2, 2, 0, 3, 1][this.dv.getUint8(o + 0x18) & 15] ?? 2 }; }
   track() {
     this.refresh();
     const dc = this.reg(0); if ((dc & 7) !== 0 || dc & 0x80 || !(dc & 0x0400)) return false;
