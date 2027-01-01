@@ -46,7 +46,7 @@ precision highp float; in float a; out vec4 o; uniform vec3 tint; void main(){ f
 const MOOD = { amb: [1, 1, 1], key: [1, 1, 1], low: [.60, .83, .98], top: [.20, .50, .90], haze: [1, .82, .5], air: [1, 0, 1, 0], ray: [1, .88, .55], beam: .16, dark: [1, 1, 1], light: [1, 1, 1], dust: [1, .93, .62], many: 110, tall: 5, size: 90, night: 0, murk: 0 };
 export const MOODS = {
   day: { ...MOOD }, town: { ...MOOD, key: [1.04, .97, .84], beam: .34, many: 170, low: [.72, .86, .92], dark: [.98, .98, 1.02], light: [1.03, 1.0, .93] },
-  woods: { ...MOOD, amb: [.34, .56, .60], key: [.44, .50, .30], low: [.10, .20, .17], top: [.05, .12, .11], air: [0, 0, 0, 0], ray: [.85, 1, .55], beam: .80, dark: [.72, 1.0, .92], light: [.96, 1.04, .86], dust: [.72, 1, .45], many: 320, size: 120, night: .35 },
+  woods: { ...MOOD, amb: [.78, .98, .92], key: [.84, .88, .62], low: [.34, .52, .44], top: [.20, .36, .32], air: [0, 0, 0, 0], ray: [.85, 1, .55], beam: .20, dark: [.92, 1.0, .96], light: [.99, 1.03, .92], dust: [.72, 1, .45], many: 150, size: 90, night: .1 },
   haunted: { ...MOOD, amb: [.62, .48, 1.0], key: [.34, .30, .62], low: [.40, .24, .58], top: [.10, .06, .26], air: [0, 1, .55, .9], ray: [.62, .45, 1], beam: .22, dark: [.82, .74, 1.14], light: [1.0, .90, 1.10], dust: [.55, .90, 1], many: 260, size: 190, night: 1 },
   cave: { ...MOOD, amb: [.62, .80, 1.12], key: [.42, .56, .78], low: [.05, .10, .18], top: [.02, .04, .09], air: [0, 0, 0, 0], ray: [.45, .80, 1], beam: .30, dark: [.70, .92, 1.16], light: [.82, .92, 1.02], dust: [.55, .88, 1], many: 280, size: 105, night: .5, murk: 1 },
 };
