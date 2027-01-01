@@ -34,8 +34,8 @@ void main(){
   if(DAY>0&&pal>-.9){ vec2 p=uv-.5,f=fract(p); ivec2 z=ivec2(floor(p)),lo=ivec2(0),hi=ivec2(2047); if(pal>-.1){ lo=q/8*8; hi=lo+7; } f=smoothstep(0.,1.,f); vec3 t=vec3(0.); for(int k=0;k<4;k++){ ivec2 o=ivec2(k&1,k>>1),e=clamp(z+o,lo,hi); uint j=pal<-.1?texelFetch(atlas,e,0).r:pal<15.5?texelFetch(bg,e,0).r:texelFetch(obj,e,0).r; if(j!=0u&&pal>-.1) j+=uint(pal)*16u; vec3 g=j==0u?c:texelFetch(colors,ivec2(int(j),0),0).rgb; t+=g*(o.x==1?f.x:1.-f.x)*(o.y==1?f.y:1.-f.y); } c=t; }
   }
   if(DAY>0){
-    vec3 n=normalize(cross(dFdx(at3),dFdy(at3))),V=normalize(from-at3); if(dot(n,V)<0.) n=-n; bool doll=pal<-9.; float round=doll?.45:1.;
-    vec3 raw=c; c=pow(c,vec3(2.)); if(!doll) c=leaf(c); if(!doll&&c.g>c.r*1.05&&c.g>c.b*1.1&&who!=.5) c*=mix(vec3(.66,.92,1.45),vec3(1.28,1.05,.62),who); if(!doll&&n.y>.97&&c.g>c.r&&c.g>c.b){ vec2 gp=at3.xz-land.xy; float m=ns(gp*.45)*.6+ns(gp*1.7)*.4; c*=mix(vec3(.80,.86,.80),vec3(1.16,1.10,.96),m)*(.93+.14*ns(gp*vec2(19.,9.))); } float d=max(dot(n,sun),0.),s=lit(at3,n); d=mix(d*.9+.12,d,round)*s; float up=n.y*.5+.5;
+    vec3 n=normalize(cross(dFdx(at3),dFdy(at3))),V=normalize(from-at3); if(dot(n,V)<0.) n=-n; bool sheet=pal<-3.5&&pal>-4.5,doll=pal<-9.||sheet; float round=doll?.45:1.;
+    vec3 raw=c; c=pow(c,vec3(2.)); if(!doll) c=leaf(c); if(!doll&&c.g>c.r*1.05&&c.g>c.b*1.1&&who!=.5) c*=mix(vec3(.66,.92,1.45),vec3(1.28,1.05,.62),who); if(!doll&&n.y>.97&&c.g>c.r&&c.g>c.b){ vec2 gp=at3.xz-land.xy; float m=ns(gp*.45)*.6+ns(gp*1.7)*.4; c*=mix(vec3(.80,.86,.80),vec3(1.16,1.10,.96),m)*(.93+.14*ns(gp*vec2(19.,9.))); } float d=max(dot(n,sun),0.),s=lit(at3,n); d=mix(d*.9+.12,d,round)*s; if(sheet) d=.72*mix(.45,1.,s); float up=n.y*.5+.5;
     vec3 amb=mix(vec3(.30,.29,.28),vec3(.30,.37,.49),up)*amb3,key=vec3(1.22,1.07,.80)*key3*day.y;
     vec2 lp=at3.xz-land.xy; if(pal>-.9&&n.y>.97&&c.b>c.r&&lp.x>0.&&lp.y>0.&&lp.x<land.z&&lp.y<land.w&&texelFetch(wet,ivec2(lp),0).r>.9){
       vec2 p=at3.xz; float e=.05,w=wave(p); vec3 m=normalize(vec3((w-wave(p+vec2(e,0.)))*.5,1.,(w-wave(p+vec2(0.,e)))*.5)); float fr=.06+.94*pow(1.-max(dot(m,V),0.),4.); vec3 deep=mix(c,vec3(.02,.20,.38),.55); vec3 h=normalize(sun+V);
@@ -47,6 +47,8 @@ void main(){
   c=mix(c,sky,clamp((dist-fog.x)/(fog.y-fog.x),0.,1.));
   o=vec4(mix(c,vec3(fade.x),fade.y),1.-al);
 }`;
+// creatures among the other characters, by their numbers in the game's list
+const HERD = [[29], [33], [39, 40], [44], [66], [91], [98], [100], [102], [105, 106], [116], [132], [203], [206, 214], [218], [222], [225, 226], [229], [233], [236], [247], [302], [308], [310], [312], [314], [320], [342], [393], [401, 462], [488], [491], [507, 508]];
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
 
 export class Renderer {
@@ -180,8 +182,9 @@ gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.atlasW
     for (const [k, o] of fade) if (o.t !== this.tick) { o.a -= .1; if (o.a <= 0 || !o.s) fade.delete(k); else solid.push({ ...o.s, x: o.X - w.cam.px, y: o.Y - w.cam.py, foot: o.F - w.cam.py, show: o.a }); }
     for (const s of solid) { if (fp && (s.me || s.ride) || s.show <= 0) continue; const e = s.me || s.ride ? sway : [0, 0], x = cxs + (s.x + e[0] + s.w / 2) / 16, z = czs + (s.foot + e[1]) / 16 - .36, y = w.heightAt(x, z + .06) + (s.lift || 0) - (s.ride ? .18 : 0); if (fp && Math.hypot(x - eye[0], z - eye[2]) > 48) continue;
       const want = (s.me || s.ride) && this.gait !== null ? this.gait : [0, Math.PI, -Math.PI / 2, Math.PI / 2][s.dir], o = this.poses.get(s.id ?? s.i) ?? { a: want }; const gap = Math.atan2(Math.sin(want - o.a), Math.cos(want - o.a)); o.a = Math.abs(gap) < .02 || Math.abs(x - (o.x ?? x)) + Math.abs(z - (o.z ?? z)) > 2 ? want : o.a + gap * .34; o.x = x; o.z = z; this.poses.set(s.id ?? s.i, o);
-      const m = s.fig; if (!m.a) { const { a, b } = this.vao(); gl.bufferData(gl.ARRAY_BUFFER, m.verts, gl.STATIC_DRAW); m.a = a; m.b = b; m.drop = () => { gl.deleteVertexArray(a); gl.deleteBuffer(b); }; } this.index(m.quads);
-      gl.uniform2f(this.u.spin, Math.cos(o.a), Math.sin(o.a)); gl.uniform1f(this.u.base, 256 + s.pal * 16); gl.uniform1f(this.u.veil, 1 - (s.show ?? 1)); gl.bindVertexArray(m.a); gl.uniform4f(this.u.move, x, y, z, 0); gl.drawElements(gl.TRIANGLES, m.quads * 6, gl.UNSIGNED_INT, 0); }
+      let m = s.fig, turn = o.a; if (m.flat) { const to = Math.atan2(eye[0] - x, eye[2] - z), k = (o.a - to) / (Math.PI / 2), d = Math.abs(Math.atan2(Math.sin((k - (o.k ?? 99)) * Math.PI / 2), Math.cos((k - (o.k ?? 99)) * Math.PI / 2))); if (o.k === undefined || d > .9) o.k = Math.round(k) & 3; const pic = s.see([0, 3, 1, 2][o.k]) ?? s.see(0); m = this.figures.sheet(w.u8, pic, s.w, s.h); turn = yaw; }
+      if (!m.a) { const { a, b } = this.vao(); gl.bufferData(gl.ARRAY_BUFFER, m.verts, gl.STATIC_DRAW); m.a = a; m.b = b; m.drop = () => { gl.deleteVertexArray(a); gl.deleteBuffer(b); }; } this.index(m.quads);
+      gl.uniform2f(this.u.spin, Math.cos(turn), Math.sin(turn)); gl.uniform1f(this.u.base, 256 + s.pal * 16); gl.uniform1f(this.u.veil, 1 - (s.show ?? 1)); gl.bindVertexArray(m.a); gl.uniform4f(this.u.move, x, y, z, 0); gl.drawElements(gl.TRIANGLES, m.quads * 6, gl.UNSIGNED_INT, 0); }
     gl.uniform2f(this.u.spin, 1, 0); gl.uniform1f(this.u.veil, 0); gl.uniform1f(this.u.base, 0);
     if (q) { this.index(q); gl.bindVertexArray(this.actors.a); gl.uniform4f(this.u.move, 0, 0, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, this.actors.b); gl.bufferData(gl.ARRAY_BUFFER, D.subarray(0, q * 32), gl.DYNAMIC_DRAW); gl.drawElements(gl.TRIANGLES, q * 6, gl.UNSIGNED_INT, 0); }
     this.rec(false); if (blank) { this.twice = true; this.draw(w, stand, pad); this.twice = false; return; }
@@ -190,7 +193,10 @@ gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.atlasW
   }
   // who this is, by the first picture of the set; people with a figure of their own do not need to be carved
   who(w, p, f) { const at = f.first; this.names ??= new Map(); if (!this.names.has(at)) { let h = 7; for (let i = 0; i < f.bytes; i += 3) h = (Math.imul(h, 31) + w.u8[at + i]) | 0; this.names.set(at, (h >>> 0).toString(36)); } return known(this.names.get(at)); }
-  figure(w, p, f, b, s) { const n = p.h === 32 && p.w <= 32 && this.who(w, p, f); if (n) { const X = w.cam.px + p.x + p.w / 2 - 8, Y = w.cam.py + p.foot, go = (X & 15) || (Y & 15) || p.im > 2; return doll(n, go ? p.me ? this.trod / 32 % 1 : ((X + Y) / 32 % 1 + 1) % 1 : null); }
+  // the creatures that walk along, by the game's own list of them: they are shown as they are drawn, turned to whoever looks
+  drawn(w, f) { if (this.herd?.w !== w) { const all = new Set(), rom = v => v >>> 24 >= 8 && v >>> 24 < 10, add = at => { if (!rom(at) || (w.r32(at) & 0xffff) !== 0xffff) return; const im = w.r32(at + 28); if (rom(im)) all.add(w.rom + w.r32(im) - 0x08000000); };
+      for (let n = 0; n < 720; n++) add(0x0888c430 + n * 36); for (const [a, b = a] of HERD) for (let n = a; n <= b; n++) add(w.r32(0x095715b0 + n * 4)); this.herd = { w, all }; } return this.herd.all.has(f.first); }
+  figure(w, p, f, b, s) { if (!p.ride && this.drawn(w, f)) return { flat: true }; const n = p.h === 32 && p.w <= 32 && this.who(w, p, f); if (n) { const X = w.cam.px + p.x + p.w / 2 - 8, Y = w.cam.py + p.foot, go = (X & 15) || (Y & 15) || p.im > 2; return doll(n, go ? p.me ? this.trod / 32 % 1 : ((X + Y) / 32 % 1 + 1) % 1 : null); }
     // what is black and what is not is decided once, in the best light seen so far, so that dusk and fades do not carve everyone again
     const col = this.colors, base = (256 + p.pal * 16) * 4, now = Array.from({ length: 16 }, (_, i) => (col[base + i * 4] + col[base + i * 4 + 1] + col[base + i * 4 + 2]) / 8.226), top = Math.max(...now.slice(1)), kept = this.lums ??= new Map(), id = f.first + ',' + p.pal; let L = kept.get(id);
     if (!L || top > L.top * 1.25) { L = { top, lum: now, tag: now.reduce((t, v, i) => v <= 24 ? t | 1 << i : t, 0) }; kept.set(id, L); }
