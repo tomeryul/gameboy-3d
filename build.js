@@ -3,7 +3,7 @@ import { K } from './catalog.js';
 import { stairway } from './stairway.js';
 import { extrude } from './extrude.js';
 import { faceOf } from './models.js';
-import { flowers, blossoms, shadow } from './nature.js';
+import { flowers, blossoms, shadow, leafy } from './nature.js';
 import { tree as grow, palmTree, turned, tufted, unshade, apart, outsideOf, squareName, body, posts } from './outside.js';
 import { keyOf } from './furniture.js';
 import { BUILDINGS, printOf, raise as erect } from './buildings.js';
@@ -200,6 +200,7 @@ export function build(w, m) {
     return D; };
   const into = (list, ox = 0, oy = 0, oz = 0) => (P, uv, s) => { for (let k = 0; k < 4; k++) list.push(P[k][0] + ox, P[k][1] + oy, P[k][2] + oz, uv[k * 2], uv[k * 2 + 1], -1, Array.isArray(s) ? s[k] : s, 0); };
   // round things always turn their drawn side to the camera (spin)
+  const sodden = new Map(), grassy = b => { if (!sodden.has(b)) sodden.set(b, !!w.sod(b, true)); return sodden.get(b); };
   const inst = [], kept = new Map(), add = (key, make, spin = false) => { let g = kept.get(key); if (!g) { const list = []; make(list); g = { key, verts: new Float32Array(list), pos: [], spin }; kept.set(key, g); inst.push(g); } return g; };
 
   // a low solid strip lying along the view: columns a..z, rows y0..y1 of a picture whose top left stands at (x, y)
@@ -254,7 +255,7 @@ export function build(w, m) {
       else slab(r, x, g, y + .8, 1, .8, .2); }
     else if (kind[i] === K.bush || kind[i] === K.rock) add('round' + b, l => { const px = alone([[b]], [1, 2]); let y0 = 16, y1 = 0; for (let q = 0; q < 256; q++) if (px[q]) { y0 = Math.min(y0, q >> 4); y1 = Math.max(y1, (q >> 4) + 1); } if (y1 > y0 + 3) if (kind[i] === K.bush) { shadow(l, .47); turned(px, 16, 16, y0, y1, store, into(l), { tall: 1, seg: 12, rgb: T.rgb }); } else { shadow(l, .47); turned(px, 16, 16, y0, y1, store, into(l), { tall: .9, seg: 12, rgb: T.rgb }); } }, false).pos.push(x + .5, g, y + .55);
     else if (kind[i] === K.floor && C.sets.flower.has(b) && !hard[i]) { if (!petals.has(b)) { const px = alone([[b]], [1, 2]); petals.set(b, [px, blossoms(px, 16, 16, T.rgb).pts.length]); } const [px, many] = petals.get(b); if (many > 44) stand('bloom' + b, px, 16, 16, x + .5, g, y + 1, '*0,16,0,16 cut3'); else { const r = slot(b, 'mid'); if (r) for (let k = 0; k < 2; k++) quad([x, g + .03 + k * .05, y], [x + 1, g + .03 + k * .05, y], [x + 1, g + .03 + k * .05, y + 1], [x, g + .03 + k * .05, y + 1], box(r), -1, .9 + k * .1); } }
-    else if (kind[i] === K.floor && beh[i] === 2 && !hard[i]) add('grass' + b, l => tufted(tuft(b), 16, 16, store, into(l))).pos.push(x + .5, g, y + .5);
+    else if (kind[i] === K.floor && beh[i] === 2 && !hard[i]) { const fit = !!m.sunny && !m.bridge[i] && grassy(b), o = add((fit ? 'grass' : 'tuft') + b, l => tufted(tuft(b), 16, 16, store, into(l))); o.pos.push(x + .5, g, y + .5); o.old = fit; if (fit) (m.bladed ??= new Map()).set(i, g); }
   }
 
   // --- trees --------------------------------------------------------------------
@@ -405,7 +406,8 @@ export function build(w, m) {
     const sw = 20, sx = pw / 2 - sw / 2, sy = Math.round(ph * .24); quad([cx - .62, g + HW + .78, cz + R * .52], [cx + .62, g + HW + .78, cz + R * .52], [cx + .62, g + HW - .1, cz + R * 1.06], [cx - .62, g + HW - .1, cz + R * 1.06], box(r, sx, sy, sx + sw, sy + 20), -1, 1.05);
   }
   for (const g of m.great ?? []) { const grid = Array.from({ length: g.y1 - g.y0 + 3 }, (_, y) => Array.from({ length: 5 }, (_, x) => g.y0 + y < H ? id[(g.y0 + y) * W + g.x0 - 1 + x] : -1)); g.atlas = atlas; g.size = SIZE; stairway(g, picture(grid, [0, 1]), picture(grid, [2]), picture(grid, [0, 1, 2]), T.rgb, store, into(v)); }
-  comps.forEach((c, k) => c.v1 = comps[k + 1]?.v0 ?? v.length); return { verts: new Float32Array(v), atlas, atlasW: SIZE, rows: Math.min(SIZE, used + 1), count: v.length / 8, inst };
+  comps.forEach((c, k) => c.v1 = comps[k + 1]?.v0 ?? v.length); if (w.map?.sunny) inst.forEach((g, k) => { if (!/^(tree|made|round|rock)/.test(g.key) || !g.pos.length) return; const l = leafy(g.verts, atlas, SIZE, T.rgb, k + 1); if (l?.length) { const v = new Float32Array(g.verts.length + l.length); v.set(g.verts); v.set(l, g.verts.length); g.base = g.verts.length / 32; g.verts = v; } });
+  return { verts: new Float32Array(v), atlas, atlasW: SIZE, rows: Math.min(SIZE, used + 1), count: v.length / 8, inst };
 }
 
 // the row where the roof ends and the wall begins: the strongest change of colours from one band to the next

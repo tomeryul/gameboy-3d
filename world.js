@@ -128,7 +128,7 @@ export class World {
       try { const r = b.w * b.h < 6900 && readRoom(this, L, b, T, PAD); if (r && r.walls.length >= Math.min(4, r.cw * .4) && r.wh >= 16) { const mesh = buildRoom(r, T), lv = levels(r); if (mesh) { this.map = { room: true, indoor: true, raw: r, floorAt: (x, y) => lv.walk(x - r.x0, y - r.y0), T, W: r.W, H: r.H, comps: r.things, ready: mesh }; return; } } } catch (e) { console.warn(e); }
       return this.parseRoom(L, b, T);
     }
-    try { this.map = { outdoor: true, ...survey(this, L, b, T, PAD) }; this.map.sunny = this.underSky(); } catch (e) { console.warn(e); this.parseRoom(L, b, T); }
+    try { this.map = { outdoor: true, ...survey(this, L, b, T, PAD) }; this.map.sunny = this.underSky(); this.map.mood = this.mood(); } catch (e) { console.warn(e); this.parseRoom(L, b, T); }
   }
   // the squares that the game itself calls a sign to read
   signs() { const out = new Set(), ev = this.dv.getUint32(this.ew + this.at.hdr + 4, true); if (!isRom(ev)) return out; const n = this.dv.getUint8(this.rom + ev - 0x08000000 + 3), p = this.r32(ev + 16); if (!n || n > 80 || !isRom(p)) return out; for (let i = 0; i < n; i++) if (this.dv.getUint8(this.rom + p - 0x08000000 + i * 12 + 5) < 5) out.add((this.r16(p + i * 12 + 2) + 7 + PAD) * this.map.W + this.r16(p + i * 12) + 7 + PAD); return out; }
@@ -137,11 +137,14 @@ export class World {
   take(near) { if (!this.map?.outdoor || !near?.grid || near.ts !== this.T.ts[1] || near.W !== this.map.W || near.H !== this.map.H) return null; const b = this.backup(this.at.bak, this.T.L), g = near.grid; for (let i = 0; i < g.length; i++) if (((g[i] ^ this.dv.getUint16(b.p + i * 2, true)) & 0xfff) && !((g[i] & 1023) === 1023 && (this.dv.getUint16(b.p + i * 2, true) & 1023) === 1023)) return null; if (near.form) Object.assign(this.map, near.form); this.tops = this.skyline(near.mesh); return near.mesh; }
   // the game says of every map what it is: towns, cities, roads and the sea lie under the open sky
   underSky() { const h = this.at?.hdr; return h === undefined ? !this.T.cat?.s?.cave : [1, 2, 3, 6].includes(this.u8[this.ew + h + 23]); }
+  // the air of a place: what the game says it is, and two places with a light all their own
+  mood() { const h = this.at?.hdr; if (h === undefined) return 'day'; const sec = this.u8[this.ew + h + 20], type = this.u8[this.ew + h + 23]; return sec === 0x5c && type < 4 ? 'haunted' : sec === 0x7e ? 'woods' : type === 4 ? 'cave' : type === 1 || type === 2 ? 'town' : this.map.sunny ? 'day' : null; }
+  // the colours blades take from a picture, if it is a picture of grass
+  sod(id, tall) { const T = this.T, p = Uint16Array.from(this.compose(T, id, [0, 1]), c => { const v = T.rgb[c], r = v & 31, e = v >> 5 & 31; return c && e > r + 4 && e < 28 ? c : 0; }); let g = 0; for (const c of p) { const v = T.rgb[c], e = v >> 5 & 31; if (c && e > (v & 31) + 5 && e >= (v >> 10 & 31) && e < 27) g++; } return g > (tall ? 60 : 150) ? p : null; }
   // where grass grows: every such square with its height and the picture under it; a picture keeps only the colours a blade may take
-  lawn() { const m = this.map; if (!m?.sunny || !m.kind) return null; const T = this.T, out = [], pic = new Map(), pics = [];
-    for (let y = 2; y < m.H - 2; y++) for (let x = 2; x < m.W - 2; x++) { const i = y * m.W + x; if (m.kind[i] !== 0 && m.kind[i] !== 1 || m.hard[i] && m.kind[i] !== 1 || m.beh[i] && m.beh[i] !== 2 || m.bridge[i] || m.slope?.get(i) || m.ramp?.has(i)) continue;
-      if (!pic.has(m.id[i])) { const p = Uint16Array.from(this.compose(T, m.id[i], [0, 1]), c => { const v = T.rgb[c], r = v & 31, e = v >> 5 & 31; return c && e > r + 4 && e < 28 ? c : 0; }); let g = 0; for (const c of p) { const v = T.rgb[c], e = v >> 5 & 31; if (c && e > (v & 31) + 5 && e >= (v >> 10 & 31) && e < 27) g++; } pic.set(m.id[i], g > 150 ? pics.push(p) - 1 : -1); }
-      const p = pic.get(m.id[i]); if (p >= 0) out.push(x, y, m.h[i], p); } return { cells: Float32Array.from(out), pics }; }
+  lawn() { const m = this.map; if (!m?.sunny || !m.kind) return null; const out = [], pic = new Map(), pics = [];
+    for (let y = 2; y < m.H - 2; y++) for (let x = 2; x < m.W - 2; x++) { const i = y * m.W + x; const tall = m.bladed?.get(i); if (tall === undefined) if (m.beh[i] === 2 || m.kind[i] !== 0 && m.kind[i] !== 1 || m.hard[i] && m.kind[i] !== 1 || m.beh[i] || m.bridge[i] || m.slope?.get(i) || m.ramp?.has(i)) continue;
+      const long = tall !== undefined, key = m.id[i] * 2 + long; if (!pic.has(key)) { const s = this.sod(m.id[i], long); pic.set(key, s ? pics.push(s) - 1 : -1); } const p = pic.get(key); if (p >= 0) out.push(x, y, long ? tall : m.h[i], long ? p + 4096 : p); } return { cells: Float32Array.from(out), pics }; }
   // how high the scenery reaches over every square, so that the camera can stay out of it
   skyline(m) {
     const { W, H } = this.map, top = new Float32Array(W * H), put = (x0, x1, z0, z1, y) => { for (let z = Math.max(0, Math.floor(z0 + .1)); z < Math.min(H, z1 - .1); z++) for (let x = Math.max(0, Math.floor(x0 + .1)); x < Math.min(W, x1 - .1); x++) if (top[z * W + x] < y) top[z * W + x] = y; };

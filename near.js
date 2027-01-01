@@ -30,12 +30,12 @@ export class Shelf {
     for (let y = 0; y < mh; y++) grid.set(own.subarray(y * mw, y * mw + mw), (y + M) * b.w + M);
     for (const q of around(this.r32, this.r8, hdr)) { const d = this.squares(w, this.r32(q.hdr)); for (let y = -M; y < mh + M; y++) for (let x = -M; x < mw + M + 1; x++) { if (x >= 0 && y >= 0 && x < mw && y < mh) continue; const X = x - q.dx, Y = y - q.dy; if (X >= 0 && Y >= 0 && X < q.w && Y < q.h) grid[(y + M) * b.w + x + M] = d[Y * q.w + X]; } }
     const T = w.T = Object.assign(w.tileset(L), { L }); w.parse(L, b, T); if (!w.map?.outdoor) return null;
-    const m = w.mesh(); return { mesh: { verts: m.verts, count: m.count, atlas: m.atlas.slice(0, (m.atlasW || 1024) * (m.rows || 16)), atlasW: m.atlasW || 1024, rows: m.rows || 16, inst: (m.inst ?? []).map(g => ({ ...g, pos: Float32Array.from(g.pos) })) }, tiles: T.tiles, rgb: T.rgb, ts: T.ts[1], W: w.map.W, H: w.map.H, lie: lie(w), lawn: w.lawn(), beh: w.map.beh, grid: grid.slice(), form: form(w.map) };
+    const m = w.mesh(); return { mesh: { verts: m.verts, count: m.count, atlas: m.atlas.slice(0, (m.atlasW || 1024) * (m.rows || 16)), atlasW: m.atlasW || 1024, rows: m.rows || 16, inst: (m.inst ?? []).map(g => ({ ...g, pos: Float32Array.from(g.pos) })) }, tiles: T.tiles, rgb: T.rgb, ts: T.ts[1], W: w.map.W, H: w.map.H, lie: lie(w), lawn: w.lawn(), beh: w.map.beh, kind: w.map.kind, grid: grid.slice(), form: form(w.map) };
   }
 }
 // how high the ground lies on every square
 // what building the mesh settles about the ground: slopes and the level under houses
-const form = ({ h, ramp, slope }) => ({ h, ramp, slope });
+const form = ({ h, ramp, slope, bladed }) => ({ h, ramp, slope, bladed });
 export const lie = w => { const { W, H } = w.map, o = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) o[y * W + x] = w.heightAt(x + .5, y + .5); return o; };
 
 const inWorker = typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope; let shelf;
@@ -51,7 +51,7 @@ export class Neighbours {
     if (!w.map?.outdoor || w.T.cat?.s?.cave || w.at?.hdr === undefined) { if (this.list.length) { this.list = []; this.version++; } this.from = null; return; }
     const r32 = p => w.r32(p), one = w.dv.getUint32(w.iw + 0x5ad0, true) - 0x02000000; if (one < 0x100 || one > 0x3c000) return; const g = w.dv.getUint8(w.ew + one + 4), m = w.dv.getUint8(w.ew + one + 5), hdr = headerOf(r32, g, m); if (!isRom(hdr) || r32(hdr) !== w.T.L) return;
     const from = g + '.' + m; if (from === this.from && w.version === this.seen && !this.dirty) return; this.from = from; this.here = from; this.seen = w.version;
-    if (w.raw) { const r = w.raw, T = w.T; this.keep(from, { mesh: { ...r, atlas: r.atlas.slice(0, r.atlasW * r.rows) }, tiles: T.tiles, rgb: T.rgb, ts: T.ts[1], W: w.map.W, H: w.map.H, lie: w.map.lie ??= lie(w), lawn: w.lawn(), beh: w.map.beh, grid: null, form: form(w.map) }); w.raw = null; } this.dirty = false;
+    if (w.raw) { const r = w.raw, T = w.T; this.keep(from, { mesh: { ...r, atlas: r.atlas.slice(0, r.atlasW * r.rows) }, tiles: T.tiles, rgb: T.rgb, ts: T.ts[1], W: w.map.W, H: w.map.H, lie: w.map.lie ??= lie(w), lawn: w.lawn(), beh: w.map.beh, kind: w.map.kind, grid: null, form: form(w.map) }); w.raw = null; } this.dirty = false;
     const all = around(r32, p => w.u8[w.rom + p - 0x08000000], hdr), lay = w.map.lie ??= lie(w), W = w.map.W, H = w.map.H, list = [];
     for (const q of all) { if (!this.kept.has(q.key)) { if (this.worker && !this.asked.has(q.key)) { this.asked.add(q.key); this.worker.postMessage({ key: q.key, hdr: q.hdr }); } continue; } const o = this.kept.get(q.key); if (!o) continue; this.keep(q.key, o);
       // both maps know the squares along the border: there the ground has to meet
