@@ -98,13 +98,15 @@ export function build(w, m) {
   // the side of a rock where its own square has ground in the picture: the nearest front square of the same rock
   const sideOf = i => { const x = i % W, y = i / W | 0; let best = -1, top = 1e9; for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) { const X = x + dx, Y = y + dy, j = Y * W + X; if (X < 0 || Y < 0 || X >= W || Y >= H - 1 || !mass[j] || m.owner[j] !== m.owner[i] || !pure(id[j])) continue; const d = dx * dx + dy * dy + (mass[j + W] ? 40 : 0); if (d < top) { top = d; best = j; } } return best >= 0 ? id[best] : faceAt(i); };
   // a beach slopes from the dry sand into the sea, corner by corner
-  const beach = m.slope = new Map(), shore = i => i >= 0 && i < N && kind[i] === K.floor && lift[i] === Math.fround(-.22) && beh[i] >= 0x10 && beh[i] <= 0x1b && !m.cliff(i) && !ramp.has(i) && sandy(id[i]);
+  const beach = m.slope = new Map([...m.crest ?? []].filter(([i]) => !ramp.has(i)).map(([i, q]) => [i, q.c])), shore = i => i >= 0 && i < N && kind[i] === K.floor && lift[i] === Math.fround(-.22) && beh[i] >= 0x10 && beh[i] <= 0x1b && !m.cliff(i) && !ramp.has(i) && sandy(id[i]);
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (!shore(i)) continue; const at = (X, Y) => { let dry = false; for (const j of [(Y - 1) * W + X - 1, (Y - 1) * W + X, Y * W + X - 1, Y * W + X]) { if (shore(j) || Math.abs(h[j] - h[i]) > .1) continue; if (lift[j] < 0) return deck(i); if (kind[j] === K.floor && !lift[j] || mass[j]) dry = true; } return dry ? h[i] : deck(i); }; const c = [at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)]; if (c.some(v => v > deck(i) + .1)) beach.set(i, c); }
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, t = deck(i), slope = beach.get(i), r = ramp.get(i), kd = kind[i], a = r ? r[0] : t, z = r ? r[1] : t, s = [ao(x, y, a), ao(x + 1, y, a), ao(x + 1, y + 1, z), ao(x, y + 1, z)];
     if (kd === K.stairs && m.great?.some(g => x >= g.x0 && x <= g.x1 && y >= g.y0 && y <= g.y1)) continue;
     let b = id[i], layers = 2, skip = null; if (m.bridge[i]) layers = 3;
-    if (kd === K.hedge || mass[i]) { const q = slot(b, 'all'); if (q) quad([x, t, y], [x + 1, t, y], [x + 1, t, y + 1], [x, t, y + 1], box(q), -1, 1); layers = 0; }
+    const peak = m.crest?.get(i);
+    if (peak) { b = peak.look; layers = 3; }
+    else if (kd === K.hedge || mass[i]) { const q = slot(b, 'all'); if (q) quad([x, t, y], [x + 1, t, y], [x + 1, t, y + 1], [x, t, y + 1], box(q), -1, 1); layers = 0; }
     else if (kd === K.stairs) layers = 3; else if (kd === K.wet) layers = 2;
     else if (kd === K.cliff) { b = m.cliff(i) === 't' && !m.over[i] && !C.sets.corner.has(id[i]) ? id[i] : m.cliff(i) === 't' ? topAt(i) : topOf(i); }
     else if (level[i]) layers = 3;
@@ -130,6 +132,11 @@ export function build(w, m) {
     if (m.bridge[i]) { // what passes below, and the thin edge of the planks
       let u = -1; for (let n = 1; n < 6 && u < 0; n++) for (const [dx, dy] of [[0, n], [0, -n], [n, 0], [-n, 0]]) { const X = x + dx, Y = y + dy, j = Y * W + X; if (X >= 0 && Y >= 0 && X < W && Y < H && !m.bridge[j] && (water(j) || deck(j) < t - .5 && kind[j] === K.floor)) { u = j; break; } }
       if (u >= 0) { const q = slot(id[u], 'all'), y1 = Math.min(deck(u), t - .22); if (q) quad([x, y1, y], [x + 1, y1, y], [x + 1, y1, y + 1], [x, y1, y + 1], box(q), -1, .8); }
+    }
+    if (peak) { // where the rock ends, it falls to the sky below
+      const q = slot(C.s.face, 'all'), c = peak.c; if (q) for (const [dx, dy, A, B, a0, b0, sh] of [[0, 1, [x, y + 1], [x + 1, y + 1], c[3], c[2], .96], [1, 0, [x + 1, y + 1], [x + 1, y], c[2], c[1], .78], [-1, 0, [x, y], [x, y + 1], c[0], c[3], .7], [0, -1, [x + 1, y], [x, y], c[1], c[0], .66]]) {
+        if (m.crest.has((y + dy) * W + x + dx)) continue; for (let n = 0; n < Math.max(a0, b0, .1); n++) { const e = v => Math.min(v, n + 1), f = v => n ? Math.min(v, n) : -.3; quad([A[0], e(a0), A[1]], [B[0], e(b0), B[1]], [B[0], f(b0), B[1]], [A[0], f(a0), A[1]], box(q), -1, sh); } }
+      continue;
     }
     const art = mass[i] || kd === K.hedge ? id[i] : kd === K.cliff && m.cliff(i) === 's' ? id[i] : faceAt(i), topY = r ? Math.max(a, z) : t;
     for (const [dx, dy, sh] of [[0, 1, .96], [1, 0, .78], [-1, 0, .7], [0, -1, .66]]) { if (dy < 0 && r) continue; let lo = low(x + dx, y + dy); if (m.bridge[i]) lo = Math.max(lo, topY - .16); if (topY - lo < .05) continue; const dip = topY - lo < .3 && beach.get((y + dy) * W + x + dx); if (dip) { const e = dy > 0 ? [dip[0], dip[1]] : dy < 0 ? [dip[2], dip[3]] : dx > 0 ? [dip[3], dip[0]] : [dip[1], dip[2]], q = slot(b, 'all'); if (e[0] > topY - .05 && e[1] > topY - .05) continue; const [A, B] = dy > 0 ? [[x, y + 1], [x + 1, y + 1]] : dy < 0 ? [[x + 1, y], [x, y]] : dx > 0 ? [[x + 1, y + 1], [x + 1, y]] : [[x, y], [x, y + 1]]; if (q && !mass[i]) { quad([A[0], topY, A[1]], [B[0], topY, B[1]], [B[0], e[1], B[1]], [A[0], e[0], A[1]], box(q, 0, 0, 16, 4), -1, 1); continue; } }

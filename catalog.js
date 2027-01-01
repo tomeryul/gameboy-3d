@@ -24,6 +24,8 @@ const EXTRA = {
   0x097db850: { plain: [809, 812], cliffN: span('800-805,824-826'), cliffTop: [812, 822, 823, 838, 839, 830, 831, 846, 847], corner: [822, 823, 838, 839, 830, 831, 846, 847], cliffW: [808, 811, 832, 858, 864, 866], cliffE: [810, 813, 834, 859, 865, 867], cliffS: span('816-821,840-842'), top: 812, face: 820 },
 };
 for (const t of [0x090ac828, 0x090c6188, 0x090b2508, 0x08ff62d0, 0x08fb056c, 0x08fd936c, 0x08fe391c, 0x09e32028, 0x09357374, 0x093a8eb0, 0x093a3108, 0x093bd1b4, 0x0939517c, 0x08a50f34, 0x08a50f04, 0x08a50d3c, 0x08a50d0c]) EXTRA[t] = CAVE;
+// the top of a rock in the sky: what lies round it is blue air, and its front is a sheer wall
+EXTRA[0x08a50f34] = { ...CAVE, rock: CAVE.rock.filter(b => b !== 695), plain: [...CAVE.plain, 695], cliffS: [...CAVE.cliffS, ...span('739-741,776-781')] };
 EXTRA[0x0939517c] = { ...CAVE, rock: CAVE.rock.filter(b => b !== 695) };
 const SEVII = { ...GENERAL, plain: GENERAL.plain.filter(b => b > 17 || b === 1), tree: { art: [[14, 15], [30, 31], [38, 39]], all: span('8-23,26-31,34-39') }, bush: [5], hedge: span('317-319,325-327,333-335,343'),
   // the grass-topped cliffs of these islands

@@ -3,7 +3,19 @@ import { outsideOf, squareName } from './outside.js';
 import { flights } from './stairway.js';
 import { K, SPECIES, ROUND, POOL, STEPS } from './catalog.js';
 
-export function survey(w, L, b, T, PAD) {
+// The top of a mountain that stands in the sky: a court, two terraces behind it with stairs up the middle, and the flanks and the front that fall away below.
+// Every corner of every square gets its own height, so the drawing lies on one unbroken piece of rock. Squares half rock and half sky take the whole square beside them.
+const SUMMIT = { 0x08a50f34: { air: 695, mark: 644, foot: 9, whole: { 782: 710, 783: 711, 787: 796, 789: 797, 775: 774, 784: 788, 786: 788, 832: 788, 826: 788, 825: 788, 794: 790, 795: 790 } } };
+function summit(m, s) {
+  const { W, H, id } = m, top = id.indexOf(s.mark); if (top < 0 || id[0] !== s.air) return m; const X = top % W, Y = (top / W | 0) + 2, crest = m.crest = new Map();   // the court begins at row Y
+  const at = (x, y) => { const d = Math.abs(x - X - .5), low = (Y + s.foot - y) * .9; if (d <= 2.5 && y <= Y) return 4 + Math.max(0, Math.min(2, Y - y, 2.5 - d)); if (d <= 2.5 && y <= Y + 4) return 4; return Math.max(0, Math.min(3.6, low, d > 3.5 ? 3.6 - (d - 3.5) * .6 : 9)); };
+  for (let i = 0; i < id.length; i++) { const x = i % W, y = i / W | 0; if (id[i] === s.air || y >= Y + s.foot || y < Y - 6 || Math.abs(x - X) > 11) continue; const c = [at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)]; crest.set(i, { c, look: s.whole[id[i]] ?? id[i] }); }
+  m.h.fill(0); m.ridge.fill(0); m.ramp.clear(); m.behind.fill(0);
+  for (const [i, { c }] of crest) { m.h[i] = (c[0] + c[1] + c[2] + c[3]) / 4; if (id[i] === s.mark) m.ramp.set(i, [c[0], c[3]]); else m.kind[i] = K.floor; }
+  return m;
+}
+export function survey(w, L, b, T, PAD) { const m = scan(w, L, b, T, PAD), s = SUMMIT[T.ts[1]]; return s ? summit(m, s) : m; }
+function scan(w, L, b, T, PAD) {
   // a cave whose ledges do not add up to consistent levels is drawn as plain rock walls, one block high
   const m = land(w, L, b, T, PAD, () => false), N = m.h.length, W = m.W;
   if (T.cat.s?.cave) { let all = 0, odd = 0; for (let i = 0; i < N; i++) { const c = m.cliff(i); if (c && c !== 't') { all++; if (m.ridge[i] || m.h[i] > 8) odd++; } } return odd > all * .1 ? land(w, L, b, T, PAD, () => true) : m; }
@@ -25,7 +37,7 @@ function land(w, L, b, T, PAD, lump) {
     if (mx >= 0 && my >= 0 && mx < b.w && my < b.h) c = w.dv.getUint16(b.p + (my * b.w + mx) * 2, true);
     if ((c & 1023) === 1023) c = w.borderAt(L, mx, my) | 0xC00;
     const m = id[i] = c & 1023; elev[i] = c >> 12; hard[i] = c >> 10 & 3 ? 1 : 0; over[i] = cover(m); beh[i] = attr(m);
-    kind[i] = C.kind(m, hard[i], over[i], beh[i] >= 0x10 && beh[i] <= 0x1b); if (C.sets.flat.has(m)) hard[i] = 0; if (kind[i] === K.cliff && lump(i)) { kind[i] = K.solid; rocky[i] = 1; } const say = sayOf(m); if (say && hard[i]) { kind[i] = say === 'house' ? K.solid : K.fence; rocky[i] = 0; } if (STEPS[T.ts[1]]?.includes(m)) { kind[i] = K.stairs; hard[i] = 0; }
+    kind[i] = C.kind(m, hard[i], over[i], beh[i] >= 0x10 && beh[i] <= 0x1b); if (C.sets.flat.has(m)) hard[i] = 0; if (kind[i] === K.solid && beh[i] === 2) { kind[i] = K.floor; hard[i] = 0; } if (kind[i] === K.cliff && lump(i)) { kind[i] = K.solid; rocky[i] = 1; } const say = sayOf(m); if (say && hard[i]) { kind[i] = say === 'house' ? K.solid : K.fence; rocky[i] = 0; } if (STEPS[T.ts[1]]?.includes(m)) { kind[i] = K.stairs; hard[i] = 0; }
   }
   // standing rocks that borrow the pictures of the cliffs
   const stone = new Uint8Array(N); if (C.s.stone) { const [a, b, c] = C.s.stone, two = (i, p) => id[i] === p[0] && id[i + 1] === p[1]; for (let i = 0; i < N - 4 * W; i++) if (two(i, a)) { let e = i + W; while (two(e, b)) e += W; if (two(e, c)) for (let j = i; j <= e; j += W) for (const k of [j, j + 1]) { kind[k] = K.solid; hard[k] = 1; stone[k] = 1; } } }

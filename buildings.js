@@ -335,7 +335,7 @@ export const BUILDINGS = {
   '1g492lk': at(-1, -2, 8, 11, [1, 5, 7, 10], [['prow', { pts: [[16, 128], [17, 118], [21, 109], [27, 102], [34, 97.5], [40, 96], [46, 97.5], [53, 102], [59, 109], [63, 118], [64, 128]], zf: 158, zb: 136, side: [18, 26], back: [20, 132, 10, 20] }], ['gable', { x: [63, 111], roof: [64, 112], zf: 158, e: 128, t: 96, rise: 5, over: 0, lip: 3, side: [98, 108] }], ['statue', { rect: [20, 33, 60, 76], paper: [[2, 31, 24, 12], [50, 31, 20, 12], [2, 40, 14, 40], [64, 44, 12, 14], [20, 2, 30, 26], [18, 64, 4, 10]], z: 137, y: 58, deep: 7, both: true, plain: [34, 66] }]]),
   '9gqtkt': at(-1, -2, 11, 13, [1, 5, 10, 12], [['prow', { pts: [[26, 150], [28, 140], [33, 131], [41, 124], [50, 121], [56, 120.5], [62, 121], [71, 124], [79, 131], [84, 140], [86, 150]], zf: 187, zb: 147, side: [27, 31], back: [68, 138, 8, 8] }], ['block', { x: [86, 160], z: [146, 174], y: [0, 74], side: [90, 100], top: [90, 92, 158, 100] }], ['statue', { rect: [42, 40, 72, 79], paper: [[2, 40, 30, 40], [84, 40, 30, 36]], z: 160, y: 62, deep: 6, both: true, plain: [56, 72] }]]),
   // lava lies level
-  '6cy5ku': { at: [0, 0], size: [1, 1], level: true, parts: [] }, 'ija3ov': { at: [0, 0], size: [1, 1], level: true, parts: [] },
+  '6cy5ku': { at: [0, 0], size: [1, 1], level: true, parts: [] }, 'bycmxl': { at: [0, 0], size: [1, 1], level: true, parts: [] }, 'ija3ov': { at: [0, 0], size: [1, 1], level: true, parts: [] },
   'krggnm': at(-1, -2, 9, 10, [1, 2, 7, 8], [['gable', { x: [17, 111], roof: [16.5, 111.5], zf: 127, e: 97, t: 41, rise: 12, over: 1, lip: 4, side: [20, 28] }], ['block', { x: [40, 72], z: [122, 129], y: [0, 25], side: [41, 44] }]]),
   'nu1abc': at(-1, -2, 9, 8, [1, 2, 8, 7], [['block', { x: [17, 126], z: [72, 111], y: [0, 31], side: [20, 32], top: [22, 50, 92, 72] }], ['block', { x: [17, 126], z: [71, 112], y: [29, 33], side: [20, 32], top: [17, 40, 126, 76] }], ['block', { x: [97, 116], z: [90, 101], y: [33, 41], side: [101, 106], top: [98, 42, 115, 52] }]]),
   // the gym, and the halls under a sheet roof with boxes on their sides
@@ -435,6 +435,8 @@ export const BUILDINGS = {
   '1ej8h3x': own(-1, -2, 7, 7, [0, 2, 7, 6, 1, 1], dock(0, 16)), '5vlxom': own(-1, -2, 7, 7, [0, 2, 7, 6, 1, 1], dock(0, 16)),
   't23bfv': own(-1, -2, 7, 8, [1, 2, 6, 8], lodge([[16, 79], [42, 66], [72, 66], [95, 79]], 33, 111, [73, 87], [44, 81, 14, 12], [[16, 32], [64, 95]])),
   ...Object.fromEntries(['dwmwi8', '8t1rd'].map(k => [k, own(-1, -2, 9, 6, [1, 0, 8, 5], arena(18, 126, 70, 72), { zone: [1, 0, 8, 6] })])),
+  // a pier of rock that reaches out from the wall behind it, as high as the land there
+  '12p0ux3': own(-1, -2, 4, 6, [1, 2, 3, 6], [['block', { x: [16, 48], z: [30, 96], y: [0, 31.5], side: [18, 30], top: null }], ['flat', { faces: [0, 1, 2, 3].flatMap(r => [0, 1].map(c => [[[16 + c * 16, 31.5, 32 + r * 16], [32 + c * 16, 31.5, 32 + r * 16], [32 + c * 16, 31.5, 48 + r * 16], [16 + c * 16, 31.5, 48 + r * 16]], [[48, 48], [64, 48], [64, 64], [48, 64]], 1])) }]]),
 };
 // the same houses elsewhere, sometimes with a row more above them
 for (const [k, of, dy = 0] of [['gjymbo', 'l4lm0'], ['tqh2q7', '7ufpgh'], ['i0lp6p', '1i6j3zf', 1], ['iypsj8', 'd4eme3'], ['1pa72kr', '1wnqig9'], ['1kje29u', '16ovrb7', 1]]) { const d = BUILDINGS[of]; BUILDINGS[k] = { ...d, at: [d.at[0], d.at[1] + dy] }; }
