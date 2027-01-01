@@ -1,6 +1,7 @@
 // Step 1 of the diorama: find whole objects (trees, buildings, fences, cliffs...) and the height of the land, before any 3D is made.
 import { outsideOf, squareName } from './outside.js';
-import { K, SPECIES, ROUND, POOL } from './catalog.js';
+import { flights } from './stairway.js';
+import { K, SPECIES, ROUND, POOL, STEPS } from './catalog.js';
 
 export function survey(w, L, b, T, PAD) {
   // a cave whose ledges do not add up to consistent levels is drawn as plain rock walls, one block high
@@ -24,7 +25,7 @@ function land(w, L, b, T, PAD, lump) {
     if (mx >= 0 && my >= 0 && mx < b.w && my < b.h) c = w.dv.getUint16(b.p + (my * b.w + mx) * 2, true);
     if ((c & 1023) === 1023) c = w.borderAt(L, mx, my) | 0xC00;
     const m = id[i] = c & 1023; elev[i] = c >> 12; hard[i] = c >> 10 & 3 ? 1 : 0; over[i] = cover(m); beh[i] = attr(m);
-    kind[i] = C.kind(m, hard[i], over[i], beh[i] >= 0x10 && beh[i] <= 0x1b); if (C.sets.flat.has(m)) hard[i] = 0; if (kind[i] === K.cliff && lump(i)) { kind[i] = K.solid; rocky[i] = 1; } const say = sayOf(m); if (say && hard[i]) { kind[i] = say === 'house' ? K.solid : K.fence; rocky[i] = 0; }
+    kind[i] = C.kind(m, hard[i], over[i], beh[i] >= 0x10 && beh[i] <= 0x1b); if (C.sets.flat.has(m)) hard[i] = 0; if (kind[i] === K.cliff && lump(i)) { kind[i] = K.solid; rocky[i] = 1; } const say = sayOf(m); if (say && hard[i]) { kind[i] = say === 'house' ? K.solid : K.fence; rocky[i] = 0; } if (STEPS[T.ts[1]]?.includes(m)) { kind[i] = K.stairs; hard[i] = 0; }
   }
   // standing rocks that borrow the pictures of the cliffs
   const stone = new Uint8Array(N); if (C.s.stone) { const [a, b, c] = C.s.stone, two = (i, p) => id[i] === p[0] && id[i + 1] === p[1]; for (let i = 0; i < N - 4 * W; i++) if (two(i, a)) { let e = i + W; while (two(e, b)) e += W; if (two(e, c)) for (let j = i; j <= e; j += W) for (const k of [j, j + 1]) { kind[k] = K.solid; hard[k] = 1; stone[k] = 1; } } }
@@ -145,15 +146,18 @@ function land(w, L, b, T, PAD, lump) {
   // longest agreements first: count how often each pair of areas meets across a cliff
   const pairs = new Map(); for (const i of cliffs) { const [dx, dy] = DIR[cl(i)], j = nb(i, -dx, -dy); if (j < 0 || !open(j)) continue; const k = find(node(i))[0] + ',' + find(node(j))[0]; (pairs.get(k) ?? pairs.set(k, []).get(k)).push([i, j]); }
   for (const list of [...pairs.values()].sort((a, b) => b.length - a.length)) for (const [i, j] of list) vote(i, tie(node(i), node(j), 1));
+  // terraces: a face that comes down on the rocky top of the next step
+  if (STEPS[T.ts[1]]) { const steps = new Map(); for (const i of cliffs) { const [dx, dy] = DIR[cl(i)], j = nb(i, -dx, -dy); if (j < 0 || !isTop(j)) continue; const k = find(node(i))[0] + ',' + find(node(j))[0]; (steps.get(k) ?? steps.set(k, []).get(k)).push([i, j]); }
+    for (const list of [...steps.values()].sort((a, b) => b.length - a.length)) if (list.length > 2) for (const [i, j] of list) tie(node(i), node(j), 1); }
   // weaker clues, used only where cliffs said nothing: stairs climb one level, and land on both sides of a bush, fence or tree is level
-  for (let x = 0; x < W; x++) for (let y = 1; y < H - 1; y++) if (kind[y * W + x] === K.stairs) { let e = y; while (e + 1 < H - 1 && kind[(e + 1) * W + x] === K.stairs) e++; const a = (y - 1) * W + x, z = (e + 1) * W + x; if (open(a) && open(z)) { let n = 1; for (const d of [-1, 1]) { let k = 0; for (let r = y; r <= e; r++) if (cl(r * W + x + d) === 's') k++; n = Math.max(n, k); } tie(node(a), node(z), n); } y = e; }
+  for (let x = 0; x < W; x++) for (let y = 1; y < H - 1; y++) if (kind[y * W + x] === K.stairs) { let e = y; while (e + 1 < H - 1 && kind[(e + 1) * W + x] === K.stairs) e++; const a = (y - 1) * W + x, z = (e + 1) * W + x; if (open(a) && open(z)) { let n = 1; const great = STEPS[T.ts[1]]?.includes(id[y * W + x]), seen = []; for (const d of great ? [-4, -3, -2, 2, 3, 4] : [-1, 1]) { let k = 0; for (let r = y; r <= e; r++) if (cl(r * W + x + d) === 's') k++; n = Math.max(n, k); seen.push(k); } if (great) n = Math.max(1, seen.sort((a, b) => a - b)[3]); tie(node(a), node(z), n); } y = e; }
   const soft = i => hard[i] && kind[i] !== K.cliff && kind[i] !== K.stairs || (kind[i] === K.solid); for (const far of [0, 1]) for (let i = 0; i < N; i++) if (soft(i)) for (const j of [i + 1, i + W, i - 1, i - W]) if (j >= 0 && j < N && (far ? soft(j) : open(j))) tie(node(i), node(j), 0);
   const ridge = new Uint8Array(N); for (const i of bad.keys()) ridge[i] = 1;
   for (let pass = 0; pass < 2; pass++) for (const i of cliffs) if (!ridge[i] && !good.has(i)) { const t = cl(i), s = t === 's' || t === 'n' ? [1, 0] : [0, 1]; for (const k of [-1, 1]) { const j = nb(i, s[0] * k, s[1] * k); if (j >= 0 && ridge[j] && !good.has(i)) ridge[i] = 1; } }
   // the biggest walkable area is the zero level
   const size = new Int32Array(areas); for (let i = 0; i < N; i++) if (open(i)) size[area[i]]++;
   let big = 0; for (let a = 1; a < areas; a++) if (size[a] > size[big]) big = a; const [root, zero] = find(big);
-  const h = new Float32Array(N).fill(NaN); for (let i = 0; i < N; i++) { const [r, d] = find(node(i)); if (r === root) h[i] = Math.max(-3, Math.min(9, d - zero)); }
+  const h = new Float32Array(N).fill(NaN); for (let i = 0; i < N; i++) { const [r, d] = find(node(i)); if (r === root) h[i] = Math.max(STEPS[T.ts[1]] ? -8 : -3, Math.min(9, d - zero)); }
   // a corner belongs to the wall it joins
   for (const i of bends) { let top = NaN, low = 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const j = nb(i, dx, dy); if (j < 0 || !cl(j) || cl(j) === 't') continue; if (ridge[j]) low++; else if (!bend(j) && !(top >= h[j])) top = h[j]; } h[i] = top; if (low && isNaN(top)) ridge[i] = 1; }
   // the sea is level: water that hangs together has one height, whatever the shores around it suggest
@@ -165,6 +169,8 @@ function land(w, L, b, T, PAD, lump) {
       // so do the rocks and the flat islands that stand in it: everything the water closes in, when no cliff or stair says it is higher
       const done = new Set(); for (const i of l) for (const s of [i - 1, i + 1, i - W, i + W]) { if (s < 0 || s >= N || own.has(s) || done.has(s)) continue; const r = [s]; done.add(s); let high = false; for (let k = 0; k < r.length; k++) { const c = r[k], x = c % W, y = c / W | 0; if (kind[c] === K.cliff || kind[c] === K.stairs || bridge[c] || !x || !y || x === W - 1 || y === H - 1) high = true; for (const q of [c - 1, c + 1, c - W, c + W]) if (q >= 0 && q < N && !own.has(q) && !done.has(q)) { done.add(q); r.push(q); } } if (!high && r.length < 600) for (const q of r) h[q] = best; } } }
   // everything else takes the height of the land around it, the ground in front of it first
+  // a cliff that goes on in one line on both sides of a flight of steps is one cliff: it stands a level below what lies behind it, all along
+  for (let y = 1; y < H; y++) for (let x = 0; x < W; x++) { const s = i => kind[i] === K.cliff && cl(i) === 's' && !ridge[i]; if (!s(y * W + x)) continue; let e = x, gap = 0; while (e < W && (s(y * W + e) || kind[y * W + e] === K.stairs)) { if (!s(y * W + e)) gap++; e++; } const run = []; for (let X = x; X < e; X++) if (s(y * W + X)) run.push(y * W + X); x = e; if (!gap) continue; const lo = Math.min(...run.map(i => h[i])), up = run.filter(i => h[i] > lo); if (up.length && up.every(i => h[i] === lo + 1 && h[i - W] === h[i]) && run.every(i => h[i - W] === lo + 1)) for (const i of up) h[i] = lo; }
   for (let i = 0; i < N; i++) if (ridge[i]) h[i] = NaN;
   let q = []; for (let i = 0; i < N; i++) if (!isNaN(h[i])) q.push(i);
   const fill = new Uint8Array(N); while (q.length) { const n = []; for (const i of q) { const x = i % W; for (const j of [i - W, x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i + W]) if (j >= 0 && j < N && isNaN(h[j])) { h[j] = h[i]; fill[j] = 1; n.push(j); } } q = n; }
@@ -179,9 +185,12 @@ function land(w, L, b, T, PAD, lump) {
   for (const c of comps) if (c.type !== 'mass') { const c0 = [...c.foot].map(([x, y]) => h[Math.min(H - 1, y + 1) * W + x]).sort((a, b) => a - b), v = c0[c0.length >> 1]; for (const i of c.cells) if (!behind[i]) h[i] = v; c.h = v; }
 
   // stairs become ramps: height at the south and north edge of the block
+  const great = STEPS[T.ts[1]] ? flights(i => w.compose(T, id[i], [0, 1]), W, H, i => kind[i] === K.stairs && STEPS[T.ts[1]].includes(id[i]), T.rgb) : [];
   const ramp = new Map(); for (let x = 0; x < W; x++) for (let y = 1; y < H - 1; y++) if (kind[y * W + x] === K.stairs) { let e = y; while (e + 1 < H - 1 && kind[(e + 1) * W + x] === K.stairs) e++; const a = h[(y - 1) * W + x], z = h[(e + 1) * W + x], n = e - y + 1; for (let k = 0; k < n; k++) { const i = (y + k) * W + x; ramp.set(i, [a + (z - a) * k / n, a + (z - a) * (k + 1) / n]); h[i] = Math.min(a, z); } y = e; }
   const rock = new Uint8Array(N); for (const c of comps) if (c.type === 'mass' && c.cells.some(i => C.sets.massif.has(id[i]) || rocky[i] || C.look(id[i]).cliff)) for (const i of c.cells) rock[i] = 1;
-  return { rock, bridge, elev, paved, W, H, id, hard, over, beh, kind, tree, trees, species, base, comps, owner, h, ridge, ramp, T, behind, cliff: cl, indoor: false };
+  // the great stairway goes down in flights, with level landings between them, and its rails stand on it
+  for (const g of great) { g.top = h[(g.y0 - 1) * W + g.x0 + 1]; g.foot = h[Math.min(H - 1, g.y1 + 1) * W + g.x0 + 1]; const d = g.top - g.foot; g.rails = new Set(); for (let y = g.y0; y <= Math.min(H - 1, g.y1 + 1); y++) { for (let x = g.x0; x <= g.x1 && y <= g.y1; x++) { const r = (y - g.y0) * 16, a = g.foot + d * g.slope(r), z = g.foot + d * g.slope(r + 16); ramp.set(y * W + x, [a, z]); h[y * W + x] = Math.min(a, z); } for (const x of [g.x0 - 1, g.x1 + 1]) { const i = y * W + x; if (!hard[i]) continue; g.rails.add(i); } } g.beasts = id[g.y1 * W + g.x0 - 1] === 736 ? (g.y1 - g.y0) * 16 - 11 : 0; for (const i of g.rails) h[i] = g.foot + d * g.slope(((i / W | 0) - g.y0) * 16 + 16); }
+  return { great, rock, bridge, elev, paved, W, H, id, hard, over, beh, kind, tree, trees, species, base, comps, owner, h, ridge, ramp, T, behind, cliff: cl, indoor: false };
 }
 export function groundAt(m, x, y) {
   const X = Math.max(0, Math.min(m.W - 1, Math.floor(x))), Y = Math.max(0, Math.min(m.H - 1, Math.floor(y))), i = Y * m.W + X, r = m.ramp.get(i);

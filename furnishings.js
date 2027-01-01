@@ -709,12 +709,12 @@ down 0,8,40,40 3 3jqf70.1lb2zuv.-.1b8h1jw.6esx3e.1b596uh.1cfckmj.1mtspre.v9t8zu 
 down 0,0,35,48 3 1fybvl7.jmlfov.-.1hpttv9.vgmqwe.-.1ouicwr.1h89axf.- R
 down 14,8,34,40 3 -.mz4dj7.1p7ctbd.-.1wrf2er.faa1iz.-.1hu4k3j.bpp2sz L
 down 14,6,34,42 3 -.rh36rr.133ibp9.-.1quigbr.iqjs7f.-.1er3jt3.chii5s L
-down 0,6,34,42 3 e9qp01.rh36rr.-.1f7iuwz.1wlou07.-.156fda6.mruzuv.- L
-down 0,6,32,42 2 1eedecg.elxurr.1f7iuwz.1wlou07.156fda6.mruzuv L
+down 0,6,34,42 3 e9qp01.rh36rr.-.1f7iuwz.1wlou07.-.156fda6.mruzuv.- R
+down 0,6,32,42 2 1eedecg.elxurr.1f7iuwz.1wlou07.156fda6.mruzuv R
 down 0,0,32,32 2 1d712ey.9swy4c.f3ykml.3spg15 L
 down 0,0,32,31 2 wfd28p.1gsz1v0.1qrrjw6.17y44bv L
-down 0,11,32,29 2 13w7zpp.1g1539b.adztdh.1bo2i8v.dx771w.1l0wtqn R
-down 0,8,32,32 2 1227qu2.1hhz23o.1ireoru.c4zkt3.12e94bh.e5s3zs R
+down 0,11,32,29 2 13w7zpp.1g1539b.adztdh.1bo2i8v.dx771w.1l0wtqn R rail421 foot889 tread395 rise257 wall256
+down 0,8,32,32 2 1227qu2.1hhz23o.1ireoru.c4zkt3.12e94bh.e5s3zs R rail815 foot1002 tread613 rise512 wall512
 up 13,1,35,47 3 -.1fnbdcn.1muycyj.-.srmqk9.1c9u5cb.-.v0c9nh.1ulcrnr R H1.7
 up 13,10,35,54 3 -.196i2gg.1h68dvk.-.1x8f4jc.sjclbz.-.1xyf6y0.hu7f0r.-.16jo1fk.7yh8g7 R H1.7
 up 13,11,35,50 3 -.y59zgr.cu3v04.-.e7c4rx.mv6hwj.-.1xyf6y0.hu7f0r.-.16jo1fk.7yh8g7 R H1.7
@@ -722,8 +722,8 @@ up 13,10,35,52 3 -.18grhmv.prpo9z.-.180p7ux.s77h42.-.1hwipmy.einmj4.-.6vct1k.m0h
 up 13,10,35,52 3 -.18grhmv.mvhfry.-.fq7kmh.ho2ht4.-.poqsa6.5bgfd.-.vyu26w.ico6br R H1.7
 up 0,1,32,39 2 474qj7.1qk9ldj.w6h0xm.1puugzu.2c92gv.pd71hj R H1.7
 up 13,0,35,44 3 -.1n7u3bw.1a84tnc.-.ah3mhx.198kltj.-.1jwd4qe.qcksv7 R H1.7
-up 0,0,32,40 2 16e6dxt.1hhz23o.1a8y87i.g33dnr.jnal0k.1mt9ryy L H1.7
-up 0,0,32,40 2 186mkt.4ycxq2.81bojj.1jp3nd7.1dmcnnt.1tm4avp L H1.7
+up 0,0,32,40 2 16e6dxt.1hhz23o.1a8y87i.g33dnr.jnal0k.1mt9ryy L H1.7 hand800 tread322 rise320 side1154
+up 0,0,32,40 2 186mkt.4ycxq2.81bojj.1jp3nd7.1dmcnnt.1tm4avp L H1.7 hand672 tread258 rise288 side930
 up 0,1,35,47 3 nux1mb.9on953.-.1xeqwz.i1l3yt.-.1ulcrnr.guo835.- L H1.7
 up 0,1,32,47 2 nux1mb.9on953.1xeqwz.pr63gp.1ulcrnr.guo835 L H1.7
 up 0,6,32,50 2 9xyxh2.rmf0uf.2bleqg.1iyl8t7.1uf26js.7mcvg.104ev47.soz2b1 L H1.7

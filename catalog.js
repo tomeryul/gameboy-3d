@@ -62,6 +62,7 @@ export const SPECIES = {
 };
 export const ROUND = { 0x09333a30: 554, 0x0905dc1c: 82 };   // the round Pokemon Center: block at the middle of its sign
 
+export const STEPS = { 0x093ea3a0: [715, 716, 717, 718, 719, 723, 724, 725, 726, 727, 731, 732, 733, 734, 735] };   // the great stairway: blocks of steps and of the landings between them, some under an arch
 export const POOL = { 0x09337bac: [717, 721] };                                // fountains: low, not buildings
 
 export const K = { floor: 0, tree: 1, fence: 2, cliff: 3, rock: 4, bush: 5, hedge: 6, solid: 7, stairs: 8, wet: 9, empty: 10 };
