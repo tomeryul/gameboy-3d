@@ -229,8 +229,8 @@ async function slots() {
 const closeMenu = () => { $('sheet').hidden = true; paused = false; last = performance.now(); };
 $('menu').onclick = () => { pad.clear(); paused = true; $('note').textContent = ''; $('sheet').hidden = false; $('sheet').firstElementChild.scrollTop = 0; $('close').focus({ preventScroll: true }); status(); keep(true); slots(); };
 $('close').onclick = closeMenu;
-const picks = (box, key, set) => { const l = [...$(box).children], go = v => { l.forEach(b => b.setAttribute('aria-pressed', b.value === v)); set(v); try { localStorage.setItem(key, v); } catch {} }; l.forEach(b => b.onclick = () => go(b.value)); let v; try { v = localStorage.getItem(key); } catch {} go(l.some(b => b.value === v) ? v : '1'); };
-picks('quick', 'swift', v => swift = +v);
+const picks = (box, key, set, first = '1') => { const l = [...$(box).children], go = v => { l.forEach(b => b.setAttribute('aria-pressed', b.value === v)); set(v); try { localStorage.setItem(key, v); } catch {} }; l.forEach(b => b.onclick = () => go(b.value)); let v; try { v = localStorage.getItem(key); } catch {} go(l.some(b => b.value === v) ? v : first); };
+picks('quick', 'swift', v => swift = +v); picks('shells', 'shell', v => document.documentElement.dataset.shell = v, 'grape');
 const sizes = $('sizes').querySelectorAll('button'), setSize = v => { document.documentElement.style.setProperty('--s', v); sizes.forEach(b => b.setAttribute('aria-pressed', b.value === v)); try { localStorage.setItem('pad', v); } catch {} size(); };
 sizes.forEach(b => b.onclick = () => setSize(b.value)); { let v; try { v = localStorage.getItem('pad'); } catch {} setSize([...sizes].some(b => b.value === v) ? v : '1'); }
 $('cam').onclick = () => { if (gl) { aim = null; gl.yaw = 0; gl.pitch = .86; gl.zoom = gl.near = 1; gl.low = .6; gl.lookYaw = gl.lookPitch = 0; } $('close').click(); };

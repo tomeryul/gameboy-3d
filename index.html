@@ -1,15 +1,18 @@
 <!DOCTYPE html>
 <html lang="he" dir="rtl"><head><meta charset="utf-8">
 <title>משחק GBA בתלת-ממד</title>
-<meta name="claude:search" content="A Game Boy Advance player that redraws a FireRed-based game's overworld as a 3D pop-up diorama. The player picks a game file from their own device, walks around with on-screen buttons, and turns the camera by dragging. Battles and menus stay in 2D. Hebrew interface, coral-red handheld look.">
+<meta name="claude:search" content="A Game Boy Advance player that redraws a FireRed-based game's overworld as a 3D pop-up diorama. The player picks a game file from their own device, walks around with on-screen buttons, and turns the camera by dragging. Battles and menus stay in 2D. Hebrew interface, look of a purple pocket console of the late nineties.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Secular+One&family=Assistant:wght@400;600;700&display=swap">
 <style>
-:root{--shell:#d9472f;--deep:#a62f1c;--ink:#2a1210;--paper:#fff4e2;--sun:#ffc83d}
+:root{--shell:#6c46ab;--lit:#8a66c6;--dim:#4f2f86;--cut:#35205c;--on:#f4eeff;--ink:#1f1a29;--paper:#fff4e2;--sun:#ffc83d}
+[data-shell=berry]{--shell:#c9275a;--lit:#e0527e;--dim:#9a1741;--cut:#6b0d2c;--on:#fff0f4}
+[data-shell=teal]{--shell:#007f8c;--lit:#1fa3ae;--dim:#005f6b;--cut:#003f48;--on:#eafcff}
+[data-shell=kiwi]{--shell:#9cc53b;--lit:#b9dc62;--dim:#789c22;--cut:#4d6711;--on:#1c2604}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overscroll-behavior:none}
-body{background:var(--shell);color:var(--paper);color-scheme:light;font:17px/1.5 Assistant,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+body{background:var(--shell);color:var(--on);color-scheme:light;font:17px/1.5 Assistant,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
 h1,h2{font-family:"Secular One",Assistant,sans-serif;font-weight:400;line-height:1.05;margin:0}
 button,.pick{font:600 17px Assistant,system-ui,sans-serif;border:0;border-radius:12px;min-height:48px;padding:10px 18px;background:var(--paper);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
 button:focus-visible,.pick:focus-within{outline:3px solid var(--sun);outline-offset:2px}
@@ -22,7 +25,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 #home .in{width:100%;max-width:560px;padding:26px 22px 34px;display:grid;gap:14px}
 #home h1{font-size:clamp(34px,9vw,50px)}
 #home p{margin:0}
-#home .pick,#resume{background:var(--sun);color:var(--ink);font-size:19px;min-height:58px}#home .pick.second{background:none;color:var(--paper);border:2px solid #fff4e288}
+#home .pick,#resume{background:var(--sun);color:var(--ink);font-size:19px;min-height:58px}#home .pick.second{background:none;color:var(--on);border:2px solid}
 #last{display:flex;gap:14px;align-items:center}#last img{width:108px;aspect-ratio:3/2;border-radius:8px;border:3px solid var(--ink);image-rendering:pixelated}#last b,#last span{display:block}
 #msg{min-height:1.5em;font-weight:700}
 #home small{font-size:14px;line-height:1.5}#home a{color:inherit}
@@ -42,43 +45,60 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 </main>
 
 <style>
-#play{height:100dvh;display:flex;flex-direction:column;touch-action:none}
-#view{position:relative;flex:1 1 auto;background:#120807;overflow:hidden;min-height:0}
+#play{height:100dvh;display:flex;flex-direction:column;touch-action:none;background:linear-gradient(90deg,var(--dim),var(--shell) 14px,var(--shell) calc(100% - 14px),var(--dim))}
+/* the black lens around the screen, with the lamp and the name under it */
+#lens{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin:8px 8px 0;padding:8px 9px 0;background:linear-gradient(#25232b,#131217 60%);border-radius:16px 16px 50% 50%/16px 16px 24px 24px;box-shadow:0 0 0 1px var(--dim),0 2px 0 1px var(--lit),inset 0 1px 0 #4b4856}
+#strip{position:relative;flex:none;height:34px;padding-left:44px;display:flex;align-items:center;justify-content:center;direction:ltr;font:italic 700 17px/1 "Gill Sans","Gill Sans MT","Trebuchet MS",sans-serif;letter-spacing:.03em;color:#c9c6d2;white-space:nowrap}
+#strip b{margin-left:.35em}#strip i{color:var(--c)}
+#lamp{position:absolute;left:16px;display:flex;align-items:center;gap:6px;font:600 10px/1 Assistant,system-ui,sans-serif;letter-spacing:.06em;color:#a5a1b0}#lamp::before{content:"";width:8px;height:8px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffb3a6,#ff3320 45%,#b30d00);box-shadow:0 0 7px #ff3a24}
+@media(max-width:350px){#lamp{font-size:0}#strip{padding-left:20px}}
+#view{position:relative;flex:1 1 auto;background:#0b0a0d;overflow:hidden;min-height:0;border-radius:5px}
 #view canvas{position:absolute;inset-inline:0;width:100%}
 #gl{inset-block:0;height:100%}
 #hud,#flat{image-rendering:pixelated;aspect-ratio:3/2;height:auto;pointer-events:none}
 #hud{bottom:0}#flat{top:0;bottom:0;margin:auto}
 /* the hand-held: every size is in --u, one pixel on a big phone, less on a small one, times the size chosen in the menu */
-#pad{--u:calc(min(1px,100vw/430,100dvh/760)*var(--s,1));position:relative;flex:none;height:calc(296*var(--u) + 14px + env(safe-area-inset-bottom));direction:ltr;-webkit-touch-callout:none;cursor:default}
+#pad{--u:calc(min(1px,100vw/430,100dvh/760)*var(--s,1));position:relative;flex:none;height:calc(296*var(--u) + max(8px,env(safe-area-inset-bottom)));direction:ltr;-webkit-touch-callout:none;cursor:default}
 #pad *{touch-action:none}
-#row{position:absolute;z-index:1;top:10px;left:12px;right:12px;display:flex;gap:8px}
-.k{flex:1;height:calc(46*var(--u));min-height:38px;padding:0;background:var(--deep);color:var(--paper);font-size:16px;border-radius:12px;box-shadow:0 4px 0 #6f1b0d}
-#Lk{border-top-left-radius:22px}#Rk{border-top-right-radius:22px}
-.zone{position:absolute;top:calc(46*var(--u) + 14px);bottom:0;width:50%}#lz{left:0}#rz{right:0}
-#dpad{position:absolute;left:12px;top:calc(12*var(--u));width:calc(182*var(--u));height:calc(182*var(--u));display:block;overflow:visible}
-#dpad .t{fill:#fff4e2;opacity:.65}#dpad .t.on{fill:var(--sun);opacity:1}
-#A,#B{position:absolute;width:calc(90*var(--u));height:calc(90*var(--u));border-radius:50%;background:var(--sun);color:var(--ink);font:400 calc(32*var(--u))/1 "Secular One",sans-serif;display:grid;place-items:center;box-shadow:0 6px 0 #b9780c}
-#A{right:12px;top:calc(22*var(--u))}#B{right:calc(12px + 97*var(--u));top:calc(80*var(--u))}
-.stick{display:none;position:absolute;width:calc(150*var(--u));height:calc(150*var(--u));border-radius:50%;background:var(--deep);box-shadow:inset 0 0 0 calc(10*var(--u)) #2a1210}
-#look{right:20px;top:calc(92*var(--u))}#move{left:16px;top:calc(40*var(--u));width:calc(176*var(--u));height:calc(176*var(--u))}#move svg{position:absolute;inset:0;width:100%;height:100%}.stick .t{fill:#fff4e2;opacity:.65}.stick .t.on{fill:var(--sun);opacity:1}
-.knob{position:absolute;inset:24%;border-radius:50%;background:var(--paper);color:var(--ink);display:grid;place-items:center;box-shadow:0 5px 0 #6f1b0d}#look.on #knob{background:var(--sun)}.eyes #dpad{display:none}
-.eyes .stick{display:block}.eyes #A,.eyes #B{width:calc(74*var(--u));height:calc(74*var(--u));font-size:calc(28*var(--u));top:calc(8*var(--u))}.eyes #A{right:12px}.eyes #B{right:calc(12px + 88*var(--u))}
-.k.on,#A.on,#B.on{transform:translateY(4px);box-shadow:0 1px 0 #6f1b0d;filter:brightness(1.18)}#A.on,#B.on{box-shadow:0 2px 0 #b9780c;filter:brightness(1.08)}
+#row{position:absolute;inset:0;z-index:1;pointer-events:none}
+.k{position:absolute;pointer-events:auto;padding:0;min-height:0;background:none;color:var(--on);border-radius:12px}
+/* shoulder buttons, moulded in the colour of the shell */
+#Lk,#Rk{top:calc(9*var(--u));width:calc(84*var(--u));height:calc(30*var(--u));font-size:15px;border-radius:99px;background:linear-gradient(var(--lit),var(--shell));box-shadow:0 2px 0 var(--dim),0 0 0 1.5px var(--dim),inset 0 1px 0 #ffffff55}#Lk{left:14px}#Rk{right:14px}#Lk::after,#Rk::after{content:"";position:absolute;inset:-9px -12px -6px}
+/* Select and Start: rubber pills with their names printed under them */
+#SE,#ST{top:calc(234*var(--u));width:calc(84*var(--u));height:calc(54*var(--u));font-size:14px;line-height:1;display:flex;flex-direction:column;justify-content:center;gap:calc(8*var(--u))}#SE{right:50%}#ST{left:50%}
+#SE::before,#ST::before{content:"";width:calc(60*var(--u));height:calc(17*var(--u));border-radius:99px;background:linear-gradient(#4a4753,#25232b 55%,#1a181f);box-shadow:0 0 0 calc(3.5*var(--u)) var(--dim),0 calc(4.5*var(--u)) 0 var(--lit),inset 0 1px 0 #7d798a}
+#SE.on::before,#ST.on::before{background:#16141a;box-shadow:0 0 0 calc(3.5*var(--u)) var(--cut),0 calc(4.5*var(--u)) 0 var(--lit)}
+.zone{position:absolute;top:calc(40*var(--u));bottom:0;width:50%}#lz{left:0}#rz{right:0}
+#grille{position:absolute;right:calc(22*var(--u));bottom:calc(14*var(--u) + max(8px,env(safe-area-inset-bottom)));width:calc(88*var(--u));height:calc(66*var(--u));background:radial-gradient(circle,var(--cut) 34%,transparent 40%) 0 0/calc(11*var(--u)) calc(11*var(--u));transform:rotate(-24deg)}
+#dpad{position:absolute;left:14px;top:calc(12*var(--u));width:calc(172*var(--u));height:calc(172*var(--u));display:block;overflow:visible}
+#dpad .well{fill:var(--dim)}#dpad .rim{fill:none;stroke:var(--lit);stroke-width:2}#cross{transition:transform .06s;transform-box:fill-box;transform-origin:center}
+.t{fill:#6b6776}.t.on{fill:#fff}
+.d64 #cross{transform:perspective(420px) rotateX(13deg)}.d128 #cross{transform:perspective(420px) rotateX(-13deg)}.d32 #cross{transform:perspective(420px) rotateY(-13deg)}.d16 #cross{transform:perspective(420px) rotateY(13deg)}
+#A,#B{position:absolute;width:calc(86*var(--u));height:calc(86*var(--u));border-radius:50%;background:radial-gradient(circle at 50% 62%,#3b3844,#25232b 62%,#1b191f);color:#a9a5b5;font:700 calc(30*var(--u))/1 "Gill Sans","Trebuchet MS",sans-serif;display:grid;place-items:center;box-shadow:0 calc(4*var(--u)) 0 #0d0c10,0 0 0 calc(5*var(--u)) var(--dim),0 calc(6*var(--u)) 0 calc(5*var(--u)) var(--lit),inset 0 2px 1px #6a6675;text-shadow:0 1px 0 #000}
+#A{right:18px;top:calc(14*var(--u))}#B{right:calc(18px + 92*var(--u));top:calc(76*var(--u))}
+#A.on,#B.on{transform:translateY(calc(3*var(--u)));color:#fff;background:radial-gradient(circle at 50% 60%,#2b2932,#1b191f);box-shadow:0 1px 0 #0d0c10,0 calc(-3*var(--u)) 0 calc(5*var(--u)) var(--cut),0 calc(3*var(--u)) 0 calc(5*var(--u)) var(--lit),inset 0 1px 1px #4b4856}
+#Lk.on,#Rk.on{transform:translateY(2px);box-shadow:0 0 0 1.5px var(--cut);background:var(--dim);color:#fff}
+/* through the eyes: two rubber sticks in the same wells */
+.stick{display:none;position:absolute;border-radius:50%;background:radial-gradient(circle,#131217 42%,#25232b 70%);box-shadow:0 0 0 calc(5*var(--u)) var(--dim),0 calc(3*var(--u)) 0 calc(5*var(--u)) var(--lit),inset 0 3px 6px #000}
+#look{right:20px;top:calc(82*var(--u));width:calc(128*var(--u));height:calc(128*var(--u))}#move{left:20px;top:calc(18*var(--u));width:calc(162*var(--u));height:calc(162*var(--u))}#move svg{position:absolute;inset:0;width:100%;height:100%}
+.knob{position:absolute;inset:23%;border-radius:50%;background:radial-gradient(circle at 50% 60%,#4b4856 30%,#35323d 52%,#55515f 56%,#35323d 78%);color:#c9c6d2;display:grid;place-items:center;box-shadow:0 calc(5*var(--u)) 0 #0b0a0d,0 calc(9*var(--u)) calc(12*var(--u)) #000a,inset 0 2px 1px #85818f}#look.on #knob{color:#fff}
+.eyes #dpad,.eyes #grille{display:none}.eyes .stick{display:block}.eyes #A,.eyes #B{width:calc(60*var(--u));height:calc(60*var(--u));font-size:calc(24*var(--u));top:calc(8*var(--u))}.eyes #A{right:20px}.eyes #B{right:calc(20px + 78*var(--u))}
 #say{position:absolute;z-index:3;top:60px;left:50%;transform:translateX(-50%);max-width:92%;min-height:40px;padding:6px 16px;border-radius:20px;background:var(--ink);color:var(--paper);font-size:16px;opacity:1}
-.spin{position:absolute;z-index:3;bottom:92px;width:52px;height:52px;border-radius:50%;padding:0;display:grid;place-items:center;background:#2a1210b8;color:var(--paper)}#tl{left:8px}#tr{right:8px}#view:not(.walk) .spin{display:none}
-#tools{position:absolute;top:8px;left:8px;display:flex;gap:6px;direction:ltr;z-index:3}
-#tools button{min-height:44px;min-width:48px;padding:0 12px;background:#2a1210b8;color:var(--paper);font-size:16px;border-radius:10px}
+.spin{position:absolute;z-index:3;bottom:92px;width:52px;height:52px;border-radius:50%;padding:0;display:grid;place-items:center;background:#17161bb8;color:var(--paper)}#tl{left:8px}#tr{right:8px}#view:not(.walk) .spin{display:none}
+#tools{position:absolute;top:6px;left:6px;right:6px;display:flex;gap:5px;direction:ltr;z-index:3}
+#tools button{flex:0 1 auto;min-height:44px;min-width:44px;padding:0 11px;background:#17161bb8;color:var(--paper);font-size:16px;border-radius:10px;white-space:nowrap}
 #tools button[aria-pressed=true]{background:var(--sun);color:var(--ink)}
-@media(orientation:landscape) and (max-height:560px){#play{display:block;position:relative}#view{height:100%}.spin{bottom:auto;top:12px}#tl{left:calc(50% - 250px)}#tr{right:calc(50% - 250px)}#pad{--u:calc(min(1px,100dvh/390)*var(--s,1));position:absolute;inset:0;height:auto;pointer-events:none}
-#row{display:block;inset:0}.k{position:absolute;width:calc(84*var(--u));height:calc(42*var(--u));pointer-events:auto;opacity:.85}#Lk{left:max(16px,env(safe-area-inset-left));top:10px}#Rk{right:max(16px,env(safe-area-inset-right));top:10px}#SE{left:max(16px,env(safe-area-inset-left));top:calc(64*var(--u) + 4px)}#ST{right:max(16px,env(safe-area-inset-right));top:calc(64*var(--u) + 4px)}
-.zone{pointer-events:auto;top:auto;width:calc(212*var(--u));height:calc(214*var(--u));opacity:.85}#lz{left:max(6px,env(safe-area-inset-left))}#rz{right:max(6px,env(safe-area-inset-right))}#dpad{left:10px;width:calc(168*var(--u));height:calc(168*var(--u))}#A{right:10px}#B{right:calc(10px + 92*var(--u))}.eyes #rz{height:calc(252*var(--u))}.eyes #look{width:calc(144*var(--u));height:calc(144*var(--u))}.eyes #move{left:10px;top:calc(20*var(--u));width:calc(168*var(--u));height:calc(168*var(--u))}
-#hud{width:auto!important;height:100%;margin:auto}#flat{height:100%;width:auto!important}#tools{left:50%;transform:translateX(-50%)}}
+@media(orientation:landscape) and (max-height:560px){#play{display:block;position:relative}#lens{height:100%;margin:0;padding:0;border-radius:0;box-shadow:none}#strip,#grille{display:none}#view{height:100%;border-radius:0}.spin{bottom:auto;top:12px}#tl{left:calc(50% - 250px)}#tr{right:calc(50% - 250px)}#pad{--u:calc(min(1px,100dvh/390)*var(--s,1));position:absolute;inset:0;height:auto;pointer-events:none}
+.k,.zone{opacity:.88}#Lk{left:max(16px,env(safe-area-inset-left))}#Rk{right:max(16px,env(safe-area-inset-right))}#SE,#ST{top:calc(50*var(--u));color:#fff;text-shadow:0 1px 3px #000}#SE{right:auto;left:max(16px,env(safe-area-inset-left))}#ST{left:auto;right:max(16px,env(safe-area-inset-right))}
+.zone{pointer-events:auto;top:auto;width:calc(222*var(--u));height:calc(206*var(--u))}#lz{left:max(6px,env(safe-area-inset-left))}#rz{right:max(6px,env(safe-area-inset-right))}.eyes #rz{height:calc(238*var(--u))}#dpad,#move{left:12px}#A,.eyes #A{right:14px}#B{right:calc(14px + 92*var(--u))}.eyes #B{right:calc(14px + 78*var(--u))}#look{right:14px;top:calc(84*var(--u))}
+#hud{width:auto!important;height:100%;margin:auto}#flat{height:100%;width:auto!important}#tools{left:50%;right:auto;transform:translateX(-50%)}}
 </style>
 <section id="play" hidden>
-<div id="view"><canvas id="gl"></canvas><canvas id="flat" width="240" height="160"></canvas><canvas id="hud" width="240" height="160"></canvas>
+<div id="lens"><div id="view"><canvas id="gl"></canvas><canvas id="flat" width="240" height="160"></canvas><canvas id="hud" width="240" height="160"></canvas>
 <div id="tools"><button id="t3" aria-pressed="true">3D</button><button id="eyes" aria-label="החלפת מבט">מאחור</button><button id="fast" aria-pressed="false" aria-label="הרצה מהירה">x3</button><button id="keep">שמירה</button><button id="menu">תפריט</button></div><button class="spin" id="tl" aria-label="סיבוב המצלמה שמאלה"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v6h6M4.6 11A8 8 0 1 1 5.5 16"/></svg></button><button class="spin" id="tr" aria-label="סיבוב המצלמה ימינה"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v6h-6M19.4 11A8 8 0 1 0 18.5 16"/></svg></button><button id="say" role="status" hidden></button></div>
-<div id="pad"><div id="row"><button class="k" id="Lk" data-k="512" tabindex="-1">L</button><button class="k" id="SE" data-k="4" tabindex="-1">Select</button><button class="k" id="ST" data-k="8" tabindex="-1">Start</button><button class="k" id="Rk" data-k="256" tabindex="-1">R</button></div>
-<div class="zone" id="lz"><svg id="dpad" viewBox="0 0 182 182" aria-label="חצים"><circle cx="91" cy="91" r="91" fill="#a62f1c"/><path d="M75 13h32a12 12 0 0 1 12 12v38h38a12 12 0 0 1 12 12v32a12 12 0 0 1-12 12h-38v38a12 12 0 0 1-12 12H75a12 12 0 0 1-12-12v-38H25a12 12 0 0 1-12-12V75a12 12 0 0 1 12-12h38V25a12 12 0 0 1 12-12z" fill="#2a1210"/><circle cx="91" cy="91" r="17" fill="#1a0a09"/><path class="t" data-k="64" d="M91 25l13 19H78z"/><path class="t" data-k="128" d="M91 157l13-19H78z"/><path class="t" data-k="32" d="M25 91l19-13v26z"/><path class="t" data-k="16" d="M157 91l-19-13v26z"/></svg><div id="move" class="stick" aria-label="ג'ויסטיק הליכה"><svg viewBox="0 0 150 150" aria-hidden="true"><path class="t" data-k="64" d="M75 16l9 13H66z"/><path class="t" data-k="128" d="M75 134l9-13H66z"/><path class="t" data-k="32" d="M16 75l13-9v18z"/><path class="t" data-k="16" d="M134 75l-13-9v18z"/></svg><div id="foot" class="knob"></div></div></div>
+<div id="strip" aria-hidden="true"><span id="lamp">POWER</span>GAME BOY<b><i style="--c:#ff5a4a">3</i><i style="--c:#ffb02e">D</i> <i style="--c:#ff4f8b">C</i><i style="--c:#9a7bff">O</i><i style="--c:#5fd35a">L</i><i style="--c:#ffd83d">O</i><i style="--c:#39b8f0">R</i></b></div></div>
+<div id="pad"><div id="grille"></div><div id="row"><button class="k" id="Lk" data-k="512" tabindex="-1">L</button><button class="k" id="SE" data-k="4" tabindex="-1">Select</button><button class="k" id="ST" data-k="8" tabindex="-1">Start</button><button class="k" id="Rk" data-k="256" tabindex="-1">R</button></div>
+<div class="zone" id="lz"><svg id="dpad" viewBox="0 0 182 182" aria-label="חצים"><defs><linearGradient id="gc" x2="0" y2="1"><stop stop-color="#45424e"/><stop offset=".5" stop-color="#2d2b34"/><stop offset="1" stop-color="#211f26"/></linearGradient><radialGradient id="gd" cy=".62"><stop stop-color="#34313c"/><stop offset="1" stop-color="#1b191f"/></radialGradient></defs><circle class="well" cx="91" cy="91" r="91"/><path class="rim" d="M4 112a90 90 0 0 0 174 0"/><g id="cross"><path d="M71 9h40a11 11 0 0 1 11 11v40h40a11 11 0 0 1 11 11v40a11 11 0 0 1-11 11h-40v40a11 11 0 0 1-11 11H71a11 11 0 0 1-11-11v-40H20a11 11 0 0 1-11-11V71a11 11 0 0 1 11-11h40V20a11 11 0 0 1 11-11z" transform="translate(0 6)" fill="#0d0c10"/><path d="M71 9h40a11 11 0 0 1 11 11v40h40a11 11 0 0 1 11 11v40a11 11 0 0 1-11 11h-40v40a11 11 0 0 1-11 11H71a11 11 0 0 1-11-11v-40H20a11 11 0 0 1-11-11V71a11 11 0 0 1 11-11h40V20a11 11 0 0 1 11-11z" fill="url(#gc)"/><path d="M71 10.500h40a10 10 0 0 1 9.500 8M20 61.500h40M122 61.500h40a10 10 0 0 1 9.500 8" fill="none" stroke="#7d798a" stroke-width="1.500"/><circle cx="91" cy="91" r="19" fill="url(#gd)"/><path class="t" data-k="64" d="M91 24l11 17H80z"/><path class="t" data-k="128" d="M91 158l11-17H80z"/><path class="t" data-k="32" d="M24 91l17-11v22z"/><path class="t" data-k="16" d="M158 91l-17-11v22z"/></g></svg><div id="move" class="stick" aria-label="ג'ויסטיק הליכה"><svg viewBox="0 0 150 150" aria-hidden="true"><path class="t" data-k="64" d="M75 16l9 13H66z"/><path class="t" data-k="128" d="M75 134l9-13H66z"/><path class="t" data-k="32" d="M16 75l13-9v18z"/><path class="t" data-k="16" d="M134 75l-13-9v18z"/></svg><div id="foot" class="knob"></div></div></div>
 <div class="zone" id="rz"><div id="look" class="stick" aria-label="ג'ויסטיק מבט"><div id="knob" class="knob"><svg viewBox="0 0 24 24" width="46%" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg></div></div><div id="B" data-k="2">B</div><div id="A" data-k="1">A</div></div></div>
 </section>
 
@@ -91,7 +111,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 #sheet h3{font:700 17px Assistant,system-ui,sans-serif;margin:6px 0 -4px}
 #slots{display:grid;gap:8px}.slot{display:flex;align-items:center;gap:10px}.slot .pic{width:66px;height:44px;flex:none;border-radius:6px;background:#2a121022;image-rendering:pixelated}.slot .words{flex:1;line-height:1.25}.slot .words span{display:block;font-size:14px}
 #sheet .slot button{width:auto;min-height:44px;padding:0 14px;font-size:16px}#sheet .slot .load{background:none;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
-.pick3{display:flex;gap:8px}#sheet .pick3 button{background:#2a121018;color:var(--ink)}#sheet .pick3 button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.pick3{display:flex;gap:8px}#sheet .pick3 button{background:#2a121018;color:var(--ink)}#shells{display:flex;gap:12px}#sheet #shells button{flex:1;min-height:48px;background:var(--c);border:3px solid var(--paper)}#sheet #shells button[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}#sheet .pick3 button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 </style>
 <div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="mt"><div><h2 id="mt">תפריט</h2>
 <p id="where"></p>
@@ -102,6 +122,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 <h3 id="sz">גודל הכפתורים</h3><div id="sizes" class="pick3" role="group" aria-labelledby="sz"><button value=".86">קטן</button><button value="1">רגיל</button><button value="1.1">גדול</button></div>
 <p>במבט מהעיניים הג'ויסטיק הימני מזיז את המבט, והשמאלי הולך לאן שמסתכלים, גם באלכסון. בשאר המבטים גרירה על המסך מסובבת את המצלמה, וצביטה מקרבת. החצים הולכים לפי כיוון המבט, ואפשר להחליק את האגודל בין הכיוונים ובין A ל-B בלי להרים אותו.</p>
 <h3 id="lz2">מהירות הג'ויסטיק של המבט</h3><div id="quick" class="pick3" role="group" aria-labelledby="lz2"><button value=".65">איטית</button><button value="1">רגילה</button><button value="1.5">מהירה</button></div>
+<h3 id="sh">צבע הקונסולה</h3><div id="shells" role="group" aria-labelledby="sh"><button value="grape" style="--c:#6c46ab" aria-label="סגול"></button><button value="berry" style="--c:#c9275a" aria-label="אדום"></button><button value="teal" style="--c:#007f8c" aria-label="טורקיז"></button><button value="kiwi" style="--c:#9cc53b" aria-label="ירוק"></button></div>
 <button id="cam">איפוס מצלמה</button><button id="mute">השתקת צליל</button><button id="reset">הפעלת המשחק מחדש</button>
 <button id="close">חזרה למשחק</button></div></div>
 <script type="module" src="app.js"></script>

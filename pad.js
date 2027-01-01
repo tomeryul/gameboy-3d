@@ -4,7 +4,7 @@ const KEY = { ArrowUp: 64, ArrowDown: 128, ArrowLeft: 32, ArrowRight: 16, KeyX: 
 export function controls(root, change, live, gaze = () => {}, lean = () => {}) {
   const $ = id => root.querySelector('#' + id), dpad = $('dpad'), A = $('A'), B = $('B'), stick = $('look'), knob = $('knob'), foot = $('foot'), marks = [...root.querySelectorAll('[data-k]')], down = new Map(), kb = new Set(); let was = 0;
   const middle = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width]; };
-  const tell = () => { let k = 0; for (const p of down.values()) k |= p.k; for (const v of kb) k |= v; const hit = k & ~was; if (k === was) return; was = k; for (const m of marks) m.classList.toggle('on', !!(k & +m.dataset.k)); if (hit && down.size) try { navigator.vibrate?.(8); } catch {} change(k, hit); };
+  const tell = () => { let k = 0; for (const p of down.values()) k |= p.k; for (const v of kb) k |= v; const hit = k & ~was; if (k === was) return; was = k; for (const m of marks) m.classList.toggle('on', !!(k & +m.dataset.k)); for (const d of [16, 32, 64, 128]) root.classList.toggle('d' + d, !!(k & d)); if (hit && down.size) try { navigator.vibrate?.(8); } catch {} change(k, hit); };
   // the cross stays where it is: what counts is on which side of its middle the thumb is, however far. Near a diagonal the thumb keeps the direction it already had
   const steer = (p, x, y) => {
     const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy), R = p.size * .3; foot.style.transform = `translate(${dx / Math.max(d, R) * 62}%,${dy / Math.max(d, R) * 62}%)`; if (d < p.size * .07) { p.k = 0; lean(null); return; } lean(Math.atan2(dx, -dy));   // the exact way the thumb points, from straight up
