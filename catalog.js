@@ -98,7 +98,7 @@ export class Catalog {
     this.cache.set(m, r); return r;
   }
   // kind of a block on the map
-  kind(m, hard, over, water) {
+  kind(m, hard, over, water) { if (this.s?.cave && !hard && arguments[0] === 644 && this.s.stairs.includes(644)) return K.stairs;
     if (!this.s) return hard || over ? K.solid : K.floor;
     const r = this.look(m); if (this.sets.base.has(m) || this.sets.flat.has(m)) return K.floor; if (this.sets.massif.has(m)) return K.solid; if (this.sets.wet.has(m)) return K.wet; if (this.sets.bush.has(m)) return K.bush; if (this.sets.hedge.has(m)) return K.hedge;
     if (r.rock > 3) { const o = new Set(this.w.compose(this.T, m, [0, 1, 2])); if (o.size < 3) return K.floor; }   // one even colour: the haze around a cave, not a stone

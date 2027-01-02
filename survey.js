@@ -14,7 +14,7 @@ function summit(m, s) {
   for (const [i, { c }] of crest) { m.h[i] = (c[0] + c[1] + c[2] + c[3]) / 4; if (id[i] === s.mark) m.ramp.set(i, [c[0], c[3]]); else m.kind[i] = K.floor; }
   return m;
 }
-export function survey(w, L, b, T, PAD) { const m = scan(w, L, b, T, PAD), s = SUMMIT[T.ts[1]]; return s ? summit(m, s) : m; }
+export function survey(w, L, b, T, PAD) { const m = scan(w, L, b, T, PAD), s = SUMMIT[T.ts[1]]; if (w.mood?.(T) === 'cave') { storeys(m); falls(w, m, T); } return s ? summit(m, s) : m; }
 function scan(w, L, b, T, PAD) {
   // a cave whose ledges do not add up to consistent levels is drawn as plain rock walls, one block high
   const m = land(w, L, b, T, PAD, () => false), N = m.h.length, W = m.W;
@@ -237,3 +237,56 @@ export function groundAt(m, x, y, e) {
 
 // Water that hangs together is level: a rock or a strip of shore in it does not lift it. Only the game's own waterfalls part one body from the next.
 function still(m) { const { W, H, h, beh, kind, bridge } = m, N = W * H, got = new Uint8Array(N), sea = i => (beh[i] >= 0x10 && beh[i] <= 0x1b && beh[i] !== 0x13 || kind[i] === K.wet) && !bridge[i]; for (let s = 0; s < N; s++) { if (got[s] || !sea(s)) continue; const l = [s], n = new Map(); got[s] = 1; for (let k = 0; k < l.length; k++) { const i = l[k], x = i % W; n.set(h[i], (n.get(h[i]) || 0) + 1); for (const j of [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < N && !got[j] && sea(j)) { got[j] = 1; l.push(j); } } if (n.size < 2) continue; const v = [...n].sort((a, b) => b[1] - a[1])[0]; if (v[1] > l.length * .6) for (const i of l) h[i] = v[0]; } }
+// waterfalls inside caves: the part above a fall stands higher than the part below it, and the fall goes down in steps of water
+function falls(w, m, T) {
+  const { W, H, h, id, beh, kind, hard, ramp } = m, N = W * H, P = 17, FALL = 0x13, memo = new Map();
+  const mean = b => { if (!memo.has(b)) { const p = w.compose(T, b, T.step === 24 ? [0, 1, 2] : [0, 1]), c = [0, 0, 0]; for (let i = 0; i < 256; i++) { const v = T.rgb[p[i]] ?? 0; c[0] += (v & 31) / 256; c[1] += (v >> 5 & 31) / 256; c[2] += (v >> 10 & 31) / 256; } memo.set(b, c); } return memo.get(b); };
+  const sea = i => beh[i] >= 0x10 && beh[i] <= 0x1b, inn = i => { const x = i % W, y = i / W | 0; return x >= P && y >= P && x < W - P - 1 && y < H - P; }, near4 = [1, -1, W, -W];
+  // water that carries one along is water too
+  for (let i = 0; i < N; i++) if (beh[i] >= 0x50 && beh[i] <= 0x53) { const c = mean(id[i]); if (c[2] > c[0] + 6) beh[i] = 0x12; }
+  // the foam at the foot of a fall is water, and so are the dark deep places in the middle of it
+  for (let i = W; i < N - W; i++) if (beh[i - W] === FALL && !sea(i) && (hard[i] ? mean(id[i]).reduce((a, b) => a + b) > 68 : sea(i + W) && beh[i + W] !== FALL)) beh[i] = 0x12;
+  const share = (a, b) => { const k = a * 1024 + b; if (!memo.has('s' + k)) { const e = mean(b), p = w.compose(T, a, T.step === 24 ? [0, 1, 2] : [0, 1]); let n = 0; for (let i = 0; i < 256; i++) { const v = T.rgb[p[i]] ?? 0; if (Math.abs((v & 31) - e[0]) + Math.abs((v >> 5 & 31) - e[1]) + Math.abs((v >> 10 & 31) - e[2]) < 9) n++; } memo.set('s' + k, n / 256); } return memo.get('s' + k); };
+  const like = (i, d) => { if (!sea(i + d) || beh[i + d] === FALL) return false; const c = mean(id[i]), e = mean(id[i + d]); if (e[2] < e[0] + 7) return false; if (kind[i] === K.floor && c[2] > c[0] + 11 && Math.abs(c[0] / c[2] - e[0] / e[2]) < .1 && Math.abs(c[1] / c[2] - e[1] / e[2]) < .1) return true; return hard[i] && share(id[i], id[i + d]) > .5; };
+  for (let n = 0, more = 1; more && n < 12; n++) { more = 0; for (let i = W; i < N - W; i++) if (!sea(i) && !ramp.has(i) && kind[i] !== K.stairs && near4.some(d => like(i, d))) { beh[i] = 0x12; kind[i] = K.floor; more = 1; } }
+
+  if (!beh.includes(FALL)) return;
+  // the parts of the cave one can go about in without using a fall
+  const go = i => inn(i) && beh[i] !== FALL && (!hard[i] || sea(i) || kind[i] === K.stairs || ramp.has(i)), part = new Int32Array(N), size = [0], list = [[]];
+  for (let s = 0; s < N; s++) { if (part[s] || !go(s)) continue; const n = size.length, l = [s]; part[s] = n; for (let q = 0; q < l.length; q++) for (const d of near4) { const j = l[q] + d; if (!part[j] && go(j)) { part[j] = n; l.push(j); } } size.push(l.length); list.push(l); }
+  const all = [], got = new Uint8Array(N); for (let s = 0; s < N; s++) { if (got[s] || !inn(s) || beh[s] !== FALL) continue; const l = [s]; got[s] = 1; for (let q = 0; q < l.length; q++) for (const d of near4) { const j = l[q] + d; if (!got[j] && inn(j) && beh[j] === FALL) { got[j] = 1; l.push(j); } }
+    const f = { l, y0: 1e9, y1: 0, up: 0, dn: 0, hu: 0, hd: 0 }; for (const i of l) { const y = i / W | 0; f.y0 = Math.min(f.y0, y); f.y1 = Math.max(f.y1, y); } for (const i of l) { if (part[i - W]) { f.up = part[i - W]; f.hu = h[i - W]; } if (part[i + W]) { f.dn = part[i + W]; f.hd = h[i + W]; } } f.rows = f.y1 - f.y0 + 1; f.rise = Math.min(5, Math.max(1, f.rows * .62)); if (f.up || f.dn) all.push(f); }
+  // the largest part stays where it is, and the others are moved up or down to fit
+  const off = new Map(), order = [...new Set(all.flatMap(f => [f.up, f.dn]))].filter(n => n).sort((a, b) => size[b] - size[a]);
+  for (const s of order) { if (off.has(s)) continue; off.set(s, 0); for (let more = 1; more;) { more = 0; for (const f of all) { if (!f.up || !f.dn || f.up === f.dn) continue; if (off.has(f.dn) && !off.has(f.up)) { off.set(f.up, f.hd + off.get(f.dn) + f.rise - f.hu); more = 1; } else if (off.has(f.up) && !off.has(f.dn)) { off.set(f.dn, f.hu + off.get(f.up) - f.rise - f.hd); more = 1; } } } }
+  // a part with only ladders leading to it goes along with the part closest to it
+  { const owner = new Int32Array(N), Q = []; for (const n of off.keys()) for (const i of list[n]) { owner[i] = n; Q.push(i); } for (let q = 0; q < Q.length; q++) for (const d of near4) { const j = Q[q] + d; if (j < 0 || j >= N || owner[j] || beh[j] === FALL) continue; const n = owner[Q[q]], p = part[j]; if (p && !off.has(p)) { off.set(p, off.get(n)); for (const i of list[p]) { owner[i] = n; Q.push(i); } } else { owner[j] = n; Q.push(j); } } }
+  const lift = new Float32Array(N).fill(NaN), put = (i, v) => { if (!(lift[i] >= v)) lift[i] = v; };
+  for (const [n, v] of off) for (const i of list[n]) lift[i] = v;
+  // the walls go along with the highest ground close to them
+  const wall = i => i >= 0 && i < N && !part[i] && beh[i] !== FALL; for (const [n, v] of off) if (v) for (const i of list[n]) for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const j = i + b * W + a; if (wall(j)) put(j, v); }
+  for (let i = 0; i < N; i++) if (lift[i]) { h[i] += lift[i]; const r = ramp.get(i); if (r) ramp.set(i, [r[0] + lift[i], r[1] + lift[i]]); }
+  for (const f of all) { const lo = f.dn ? f.hd + off.get(f.dn) : f.hu + off.get(f.up) - f.rise, hi = f.up ? f.hu + off.get(f.up) : lo + f.rise, step = Math.max(1, Math.ceil(f.rows / 7)); for (const i of f.l) { const r = (i / W | 0) - f.y0, n = Math.floor(r / step) + (f.up ? 1 : 0), t = Math.ceil(f.rows / step) + (f.up ? 0 : 1); h[i] = Math.max(lo, hi - (hi - lo) * n / Math.max(1, t)); } for (const i of f.l) for (let b = -1; b <= 1; b++) for (let a = -2; a <= 2; a++) { const j = i + b * W + a; if (wall(j)) h[j] = Math.max(h[j], h[i]); } }
+}
+// the game keeps a level for every square, and two levels side by side cannot be crossed: in a cave drawn flat the higher level is lifted, so that its edge can be seen
+function storeys(m) {
+  const { W, H, h, beh, kind, hard, ramp, elev } = m, N = W * H, P = 17, near4 = [1, -1, W, -W], stair = i => kind[i] === K.stairs, sea = i => beh[i] >= 0x10 && beh[i] <= 0x1b, inn = i => { const x = i % W, y = i / W | 0; return x >= P && y >= P && x < W - P - 1 && y < H - P; };
+  const go = i => inn(i) && !stair(i) && (!hard[i] || sea(i)), free = e => e === 0 || e === 15, pass = (i, j) => elev[i] === elev[j] || free(elev[i]) || free(elev[j]) || sea(i) || sea(j), part = new Int32Array(N), list = [[]];
+  for (let s = 0; s < N; s++) { if (part[s] || !go(s)) continue; const n = list.length, l = [s]; part[s] = n; for (let q = 0; q < l.length; q++) for (const d of near4) { const j = l[q] + d; if (!part[j] && go(j) && pass(l[q], j)) { part[j] = n; l.push(j); } } list.push(l); }
+  const level = list.map(l => { const c = {}; for (const i of l) if (!free(elev[i]) && !sea(i)) c[elev[i]] = (c[elev[i]] || 0) + 1; return +(Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1); });
+  // what joins the parts: a flight of stairs, or an edge that cannot be crossed
+  const ties = [], runs = [], sides = []; for (let x = P; x < W - P - 1; x++) for (let y = P; y < H - P; y++) { const i = y * W + x; if (!stair(i) || stair(i - W)) continue; let e = i; while (stair(e + W)) e += W; const a = i - W, b = e + W; if (part[a] && part[b]) { runs.push([i, e]); if (part[a] !== part[b]) ties.push([part[a], part[b], h[a] - h[b], 0]); } }
+  for (let y = P; y < H - P; y++) for (let x = P; x < W - P - 1; x++) { const i = y * W + x; if (stair(i) && !stair(i - 1)) { let e = i; while (stair(e + 1)) e++; const a = i - 1, b = e + 1; if (part[a] && part[b] && part[a] !== part[b] && !part[i - W]) { sides.push([i, e]); ties.push([part[a], part[b], h[a] - h[b], 1]); } } for (const d of [1, W]) { const j = i + d; if (part[i] && part[j] && part[i] !== part[j]) ties.push([part[i], part[j], h[i] - h[j], 2]); } }
+  const want = ([a, b, d]) => { const A = level[a], B = level[b]; if (A < 2 || B < 2 || A === B) return d; return A > B ? Math.max(1, d) : Math.min(-1, d); };
+  if (!ties.some(t => Math.abs(want(t) - t[2]) > .5)) return;
+  const off = new Float64Array(list.length), set = new Uint8Array(list.length), votes = new Map(); for (const t of ties) { const d = want(t) - t[2], k = Math.min(t[0], t[1]) + ',' + Math.max(t[0], t[1]) + ',' + t[3], v = votes.get(k) ?? [t[0], t[1], 0, 0, t[3]]; v[2] += t[0] === v[0] ? d : -d; v[3]++; votes.set(k, v); }
+  const V = [...votes.values()].sort((a, b) => a[4] - b[4] || b[3] - a[3]), order = list.map((l, n) => n).slice(1).sort((a, b) => list[b].length - list[a].length);
+  for (const s of order) { if (set[s]) continue; set[s] = 1; for (;;) { const v = V.find(v => set[v[0]] !== set[v[1]] && (v[4] < 2 || v[3] > 1)); if (!v) break; const d = v[2] / v[3]; if (set[v[0]]) { off[v[1]] = off[v[0]] - d; set[v[1]] = 1; } else { off[v[0]] = off[v[1]] + d; set[v[0]] = 1; } } }
+  // a wall between two levels ends at the height of the upper one
+  const was = h.slice(), brink = m.brink = new Uint8Array(N), far = new Int32Array(N).fill(-1), Q = []; for (let n = 1; n < list.length; n++) if (off[n]) for (const i of list[n]) h[i] += off[n];
+  for (let i = 0; i < N; i++) { if (part[i] || stair(i)) continue; let hi = -99, lo = 99, lift = 0, seen = false; for (let r = 1; r < 3 && !seen; r++) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const j = i + b * W + a; if (j < 0 || j >= N || !part[j]) continue; seen = true; if (h[j] > hi) { hi = h[j]; lift = off[part[j]]; } lo = Math.min(lo, h[j]); } if (!seen) continue; if (hi - lo > .7) { h[i] = hi - 1; if (kind[i] === K.solid || kind[i] === K.cliff) brink[i] = 1; } else h[i] = was[i] + lift; far[i] = i; Q.push(i); }
+  // deeper in, the rock goes along with the edge nearest to it
+  for (let q = 0; q < Q.length; q++) for (const d of near4) { const j = Q[q] + d; if (j < 0 || j >= N || far[j] >= 0 || part[j] || stair(j)) continue; const o = far[j] = far[Q[q]]; h[j] = was[j] + h[o] - was[o]; Q.push(j); }
+  for (const [i, e] of runs) { const a = h[i - W], z = h[e + W], n = (e - i) / W + 1; for (let k = 0; k < n; k++) { ramp.set(i + k * W, [a + (z - a) * k / n, a + (z - a) * (k + 1) / n]); h[i + k * W] = Math.min(a, z); } }
+  for (const [i, e] of sides) { const a = h[i - 1], z = h[e + 1], n = e - i + 1; for (let k = 0; k < n; k++) { h[i + k] = a + (z - a) * (k + 1) / (n + 1); ramp.delete(i + k); } }
+}
