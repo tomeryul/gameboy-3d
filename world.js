@@ -94,7 +94,7 @@ export class World {
     this.refresh();
     const dc = this.reg(0); if ((dc & 7) !== 0 || dc & 0x80 || !(dc & 0x0400)) return false;
     const L = this.find(); if (!L) return false;
-    const b = this.backup(this.at.bak, L), T = this.T && this.T.L === L ? this.T : (this.T = Object.assign(this.tileset(L), { L }));
+    const b = this.backup(this.at.bak, L), T = this.T && this.T.L === L ? this.T : (this.T = this.near?.tiles(L) ?? Object.assign(this.tileset(L), { L }));
     const cnt = this.reg(12); if (cnt >> 2 & 3 || cnt & 0x80) return false;
     const scr = this.vram + (cnt >> 8 & 31) * 2048, hx = this.reg(24) & 255, vy = this.reg(26) & 255, layer = T.step === 24 ? 1 : 0;
     const c0 = hx >> 4, r0 = vy >> 4, seen = [];
@@ -136,6 +136,8 @@ export class World {
   }
 
   parse(L, b, T) {
+    // the maps around have been built ahead: then there is nothing to do but to step onto this one
+    const e = this.near?.meet(this, L, b); if (e === 'soon') { this.map = { outdoor: true, pending: true, W: b.w + PAD * 2, H: b.h + PAD * 2, T, indoor: false }; this.map.sunny = this.underSky(); this.map.mood = this.mood(T); return; } if (e) { this.map = e.map; this.tops = e.tops; return; }
     T.cat ??= new Catalog(this, T);
     if (!T.cat.s) {
       try { const r = b.w * b.h < 6900 && readRoom(this, L, b, T, PAD); if (r && r.walls.length >= Math.min(4, r.cw * .4) && r.wh >= 16) { const mesh = buildRoom(r, T), lv = levels(r); if (mesh) { this.map = { room: true, indoor: true, raw: r, floorAt: (x, y) => lv.walk(x - r.x0, y - r.y0), T, W: r.W, H: r.H, comps: r.things, ready: mesh }; return; } } } catch (e) { console.warn(e); }
@@ -150,8 +152,6 @@ export class World {
   // everywhere else under the open sky, ground and plants are made the same way
   wild() { return !!this.map.sunny && this.map.mood !== 'cave'; }
   mesh() { if (this.map.outdoor) this.map.signs = this.signs(); const m = this.map.room ? this.map.ready : this.map.outdoor ? this.made(build(this, this.map)) : this.meshRoom(); this.tops = this.map.outdoor ? this.skyline(m) : null; return m.crafted ? blocks(m, this.map.W, this.map.H) : m; }
-  // the same map may have been built already, while it was still the one next door
-  take(near) { if (!this.map?.outdoor || !near?.grid || near.ts !== this.T.ts[1] || near.W !== this.map.W || near.H !== this.map.H) return null; const b = this.backup(this.at.bak, this.T.L), g = near.grid; for (let i = 0; i < g.length; i++) if (((g[i] ^ this.dv.getUint16(b.p + i * 2, true)) & 0xfff) && !((g[i] & 1023) === 1023 && (this.dv.getUint16(b.p + i * 2, true) & 1023) === 1023)) return null; if (near.form) Object.assign(this.map, near.form); this.tops = near.tops ?? this.skyline(near.mesh); return near.mesh; }
   // the game says of every map what it is: towns, cities, roads and the sea lie under the open sky
   underSky() { const h = this.at?.hdr; return h === undefined ? !this.T.cat?.s?.cave : [1, 2, 3, 6].includes(this.u8[this.ew + h + 23]); }
   // the air of a place: what the game says it is, and two places with a light all their own
@@ -172,7 +172,7 @@ export class World {
   }
   topAt(x, z) { const { W, H } = this.map; x = Math.floor(x); z = Math.floor(z); return this.tops && x >= 0 && z >= 0 && x < W && z < H ? this.tops[z * W + x] : 0; }
   // ground height under a point, in blocks
-  heightAt(x, y) { const L = this.near?.list; if (L?.length && this.map?.outdoor) { const E = 17, { W, H } = this.map; if (x < E || y < E || x >= W - E - 1 || y >= H - E) for (const n of L) { const a = x - n.dx, b = y - n.dy; if (a >= E && b >= E && a < E + n.w && b < E + n.h) return n.o.lie[Math.floor(b) * n.o.W + Math.floor(a)] + n.up; } }
+  heightAt(x, y) {
     return this.map?.outdoor ? groundAt(this.map, x, y) : this.map?.floorAt?.(x, y) ?? 0; }
 
   // --- classify every column into objects and give them depth ---------------
@@ -387,7 +387,9 @@ for (const [s, h] of cells) { if (s <= 0) continue; const u = uvOf(s), z = base 
   away(list, S) {
     const { dv, ew, iw, rom } = this, one = dv.getUint32(iw + 0x5ad0, true) - 0x02000000, ok = p => isRom(p) && p < 0x09fffff0; if (S.obj !== 0x5cd4 || one < 0x100 || one > 0x3c000 || dv.getUint16(rom + 0x1fdff04, true) !== 0xa129) return;
     const ev = dv.getUint32(ew + this.at.hdr + 4, true), n = ok(ev) ? dv.getUint8(rom + ev - 0x08000000) : 0, group = dv.getUint8(ew + one + 4), num = dv.getUint8(ew + one + 5), key = group + '.' + num, px = dv.getInt16(ew + one, true), py = dv.getInt16(ew + one + 2, true); if (n > 64) return;
-    if (this.met?.key !== key) this.met = { key, at: new Map() }; const near = new Set(), met = this.met.at;
+    if (this.epoch !== (this.near?.epoch ?? key)) { this.epoch = this.near?.epoch ?? key; this.mets = new Map(); } const seen = k => this.mets.get(k) ?? this.mets.set(k, new Map()).get(k); this.met = { key, at: seen(key) }; const near = new Set(), met = this.met.at;
+    // whoever has walked along over a border still belongs to the map they come from
+    for (let e = 1; e < 16; e++) { const o = ew + S.obj + e * 0x24; if (!(dv.getUint8(o) & 1)) continue; const k = dv.getUint8(o + 10) + '.' + dv.getUint8(o + 9), n = k !== key && this.near?.list.find(n => n.key === k), m = n && seen(k).get(dv.getUint8(o + 8)); if (m) { m.x = dv.getInt16(o + 16, true) - 7 - n.dx; m.y = dv.getInt16(o + 18, true) - 7 - n.dy; m.dir = list.find(q => q.i === e)?.dir ?? m.dir; } }
     for (let e = 1; e < 16; e++) { const o = ew + S.obj + e * 0x24; if (!(dv.getUint8(o) & 1) || dv.getUint8(o + 9) !== num || dv.getUint8(o + 10) !== group) continue; const id = dv.getUint8(o + 8), p = list.find(q => q.i === e); near.add(id); const g = dv.getUint16(o + 4, true); let look = met.get(id)?.look; if (!look && p?.sided && g >= 240 && g < 256) look = { key: 'seen' + g, w: p.w, h: p.h, rgb: new Uint16Array(16).map((_, i) => dv.getUint16(this.pal + 512 + p.pal * 32 + i * 2, true)), frame: p.see, sided: true, turns: true }; met.set(id, { g, look, x: dv.getInt16(o + 16, true) - 7, y: dv.getInt16(o + 18, true) - 7, dir: p?.dir ?? 0, hid: !p || p.gone }); }
     for (let k = 0; k < n; k++) {
       const t = ew + one + 0x1398 + k * 24, id = dv.getUint8(t), g = dv.getUint16(t + 1, true), way = dv.getUint8(t + 9), x0 = dv.getInt16(t + 4, true), y0 = dv.getInt16(t + 6, true); const m = met.get(id), x = m?.x ?? x0, y = m?.y ?? y0; if (near.has(id)) { if (m) m.fl = this.flag(dv.getUint16(t + 20, true)); continue; } if (dv.getUint8(t + 3) || way === 0x4c || m?.hid || !m && g >= 240 && g < 256) continue;
@@ -395,14 +397,14 @@ for (const [s, h] of cells) { if (s <= 0) continue; const u = uvOf(s), z = base 
       const fl = dv.getUint16(t + 20, true); if (fl >= 0x237 && fl < 0x244 || fl === 0x1154 || this.flag(fl) && !m?.fl) continue;
       if (!m && !x && !y) continue; const q = m?.look ?? this.looks(m?.g ?? g); if (!q || x < 0 || y < 0) continue;
       const dir = q.turns ? m?.dir ?? ({ 7: 1, 9: 2, 10: 3 })[way] ?? 0 : 0; let row = list.extra.indexOf(q.key); if (row < 0) { if (list.extra.length > 31) continue; row = list.extra.push(q.key) - 1; list.rows.push(q.rgb); }
-      list.push({ w: q.w, h: q.h, tile: 0, pal: 16 + row, fx: 0, dir, see: d => q.turns ? q.frame(d) : null, sided: q.sided, i: 100 + id, id, far: true, me: false, x: x * 16 + 120 - q.w / 2 - this.cam.px, y: y * 16 + 128 - q.h - this.cam.py, foot: y * 16 + 128 - this.cam.py, lift: 0 }); }
+      list.push({ w: q.w, h: q.h, tile: 0, pal: 16 + row, fx: 0, dir, see: d => q.turns ? q.frame(d) : null, sided: q.sided, i: 100 + id, id: key + ':' + id, far: true, me: false, x: x * 16 + 120 - q.w / 2 - this.cam.px, y: y * 16 + 128 - q.h - this.cam.py, foot: y * 16 + 128 - this.cam.py, lift: 0 }); }
     // the people next door, as the cartridge places them, until the player gets there
     for (const n of this.near?.list ?? []) {
       const ev = this.r32(n.hdr + 4), c = ok(ev) ? dv.getUint8(rom + ev - 0x08000000) : 0, t0 = c ? this.r32(ev + 4) : 0; if (!c || c > 64 || !ok(t0)) continue; const [G, N] = n.key.split('.').map(Number), still = new Set(); for (let e = 1; e < 16; e++) { const o = ew + S.obj + e * 0x24; if (dv.getUint8(o) & 1 && dv.getUint8(o + 9) === N && dv.getUint8(o + 10) === G) still.add(dv.getUint8(o + 8)); }
       for (let k = 0; k < c; k++) {
-        const t = rom + t0 - 0x08000000 + k * 24, id = dv.getUint8(t), g = dv.getUint16(t + 1, true), way = dv.getUint8(t + 9), x = dv.getInt16(t + 4, true), y = dv.getInt16(t + 6, true), fl = dv.getUint16(t + 20, true); if (still.has(id) || dv.getUint8(t + 3) || way === 0x4c || g >= 240 && g < 256 || fl >= 0x237 && fl < 0x244 || fl === 0x1154 || fl > 31 && this.flag(fl) || !x && !y || x < 0 || y < 0 || x >= n.w || y >= n.h) continue;
+        const t = rom + t0 - 0x08000000 + k * 24, id = dv.getUint8(t), g = dv.getUint16(t + 1, true), way = dv.getUint8(t + 9), m = this.mets.get(n.key)?.get(id), x = m?.x ?? dv.getInt16(t + 4, true), y = m?.y ?? dv.getInt16(t + 6, true), fl = dv.getUint16(t + 20, true); if (still.has(id) || m?.hid || dv.getUint8(t + 3) || way === 0x4c || g >= 240 && g < 256 || fl >= 0x237 && fl < 0x244 || fl === 0x1154 || fl > 31 && this.flag(fl) || !x && !y || !m && (x < 0 || y < 0 || x >= n.w || y >= n.h)) continue;
         const q = this.looks(g); if (!q) continue; let row = list.extra.indexOf(q.key); if (row < 0) { if (list.extra.length > 31) continue; row = list.extra.push(q.key) - 1; list.rows.push(q.rgb); } const X = x + n.dx, Y = y + n.dy;
-        list.push({ w: q.w, h: q.h, tile: 0, pal: 16 + row, fx: 0, dir: q.turns ? ({ 7: 1, 9: 2, 10: 3 })[way] ?? 0 : 0, see: d => q.turns ? q.frame(d) : null, sided: q.sided, i: 1000 + id, id: n.key + ':' + id, far: true, me: false, x: X * 16 + 120 - q.w / 2 - this.cam.px, y: Y * 16 + 128 - q.h - this.cam.py, foot: Y * 16 + 128 - this.cam.py, lift: 0 }); } }
+        list.push({ w: q.w, h: q.h, tile: 0, pal: 16 + row, fx: 0, dir: q.turns ? m?.dir ?? ({ 7: 1, 9: 2, 10: 3 })[way] ?? 0 : 0, see: d => q.turns ? q.frame(d) : null, sided: q.sided, i: 1000 + id, id: n.key + ':' + id, far: true, me: false, x: X * 16 + 120 - q.w / 2 - this.cam.px, y: Y * 16 + 128 - q.h - this.cam.py, foot: Y * 16 + 128 - this.cam.py, lift: 0 }); } }
   }
   // the pictures and the colours of one kind of character, straight from the game's tables
   looks(g) { this.kinds ??= new Map(); if (this.kinds.has(g)) return this.kinds.get(g); const { dv, rom } = this, ok = p => isRom(p) && p < 0x09fffff0, r16 = p => dv.getUint16(rom + p - 0x08000000, true); let out = null;
@@ -433,7 +435,7 @@ for (const [s, h] of cells) { if (s <= 0) continue; const u = uvOf(s), z = base 
     for (let e = 0; e < 16; e++) { const o = ew + S.obj + e * 0x24, fl = dv.getUint32(o, true); if (!(fl & 1)) { if (!e) return out; continue; } const id = dv.getUint8(o + S.id); if (id > 63) continue; const p = read(ew + S.spr + id * 0x44); if (!p) { if (!e) return out; continue; } taken.add(id);
       // how far the picture has scrolled, from where the player stands on the screen. The game's own numbers run on past 256 on long walks, so the difference must not be folded back
       if (!e) { ox = (p.oamx << 23 >> 23) - p.x0 - p.dx; oy = (p.oamy >= 160 ? p.oamy - 256 : p.oamy) - p.y0 - p.dy; }
-      const gone = !!(fl & 0x2000); if (gone && !e) continue; out.push({ ...p, i: e, id: S.obj === 0x5cd4 ? dv.getUint8(o + 8) : e, gone, me: !e, x: p.x0 + p.dx + ox, y: p.y0 + p.dy + oy, foot: p.y0 + oy + p.h, lift: Math.max(0, -p.dy) / 16 }); }
+      const gone = !!(fl & 0x2000); if (gone && !e) continue; out.push({ ...p, i: e, id: S.obj === 0x5cd4 ? (dv.getUint8(o + 8) < 0xf0 ? dv.getUint8(o + 10) + '.' + dv.getUint8(o + 9) + ':' : 'with') + dv.getUint8(o + 8) : e, gone, me: !e, x: p.x0 + p.dx + ox, y: p.y0 + p.dy + oy, foot: p.y0 + oy + p.h, lift: Math.max(0, -p.dy) / 16 }); }
     // whatever the player rides or surfs on turns with the player
     const me = out[0]?.me && out[0]; if (me) for (let id = 0; id < 64; id++) { if (taken.has(id)) continue; const at = ew + S.spr + id * 0x44; if (!(dv.getUint8(at + 0x3e) & 1) || dv.getUint8(at + 0x3e) & 4) continue; const p = read(at); if (!p || !p.sided || p.w < 32) continue; const x = p.x0 + p.dx + ox, y = p.y0 + p.dy + oy; if (Math.abs(x + p.w / 2 - me.x - me.w / 2) < 9 && Math.abs(y + p.h - me.foot) < 14) { out.push({ ...p, i: 40, ride: true, x, y, foot: me.foot - .5, lift: 0 }); break; } }
     out.extra = []; out.rows = []; this.away(out, S); return out;
