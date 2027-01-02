@@ -75,6 +75,8 @@ export class World {
   // --- is the overworld on screen, and where is the camera? -----------------
   // where the game itself says the character stands and looks: 0 north, 1 east, 2 south, 3 west
   self() { const S = this.spots; if (!S) return null; const o = this.ew + S.obj; return { x: this.dv.getInt16(o + 0x10, true), y: this.dv.getInt16(o + 0x12, true), way: [2, 2, 0, 3, 1][this.dv.getUint8(o + 0x18) & 15] ?? 2 }; }
+  // the same as a place of the picture: between the square the player leaves and the one they step on
+  standing() { const S = this.spots; if (!S) return null; const o = this.ew + S.obj, g = k => this.dv.getInt16(o + k, true); if (!(this.dv.getUint8(o) & 1)) return null; const x = g(16), y = g(18), u = g(20), v = g(22); if (Math.abs(x - u) + Math.abs(y - v) > 2) return { x0: (x - 7) * 16, x1: (x - 7) * 16, y0: y * 16 - 72, y1: y * 16 - 72 }; return { x0: (Math.min(x, u) - 7) * 16, x1: (Math.max(x, u) - 7) * 16, y0: Math.min(y, v) * 16 - 72, y1: Math.max(y, v) * 16 - 72 }; }
   // can the character step onto this square? Doors, ladders and ledges count, for the game does something there
   free(x, y, way) {
     const S = this.spots; if (!S || !this.at || !this.T) return true; const { dv, ew } = this, b = this.backup(this.at.bak, this.T.L); if (x < 0 || y < 0 || x >= b.w || y >= b.h) return false;
@@ -108,11 +110,18 @@ export class World {
     };
     const need = 24; let best = 0, bx = 0, by = 0; const n = seen.length / 4;
     const tryAt = (x, y) => { const s = score(x, y, n - need); if (s > best) { best = s; bx = x; by = y; } };
-    if (this.cam && this.cam.L === L) for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { tryAt(this.cam.mx + dx, this.cam.my + dy); if (best > n - 3) break; }
+    // in long grass and on bare floors every row looks like the next one, so the tiles alone cannot tell them apart:
+    // first where the game's own scrolling has taken the last place, then where the game says the player stands, and only then a look around
+    const fx = hx & 15, fy = vy & 15, was = this.cam && this.cam.L === L && this.cam.hx !== undefined ? this.cam : null, near8 = v => v << 24 >> 24, me = this.standing(), apart = (x, y) => me ? Math.max(0, me.x0 - x * 16 - fx, x * 16 + fx - me.x1) + Math.max(0, me.y0 - y * 16 - fy, y * 16 + fy - me.y1) : 0;
+    // just over a border the game has the new map but, for a moment, still the old numbers: this picture waits for the next one
+    if (me && this.cam && this.cam.L !== L && this.stood && Math.abs(me.x1 - this.stood.x1) + Math.abs(me.y1 - this.stood.y1) < 20 && (this.held = (this.held || 0) + 1) < 3) return false;
+    let px = 0, py = 0, led = false; if (was) { px = was.px + near8(hx - was.hx); py = was.py + near8(vy - was.vy); tryAt(px >> 4, py >> 4); led = best >= need; }
+    if (me && (!led || apart(bx, by))) { const old = best, ox = bx, oy = by; best = 0; for (let y = me.y0 - fy + 15 >> 4; y * 16 + fy <= me.y1; y++) for (let x = me.x0 - fx + 15 >> 4; x * 16 + fx <= me.x1; x++) { const s = score(x, y, n - need); if (s > best || s === best && s && was && Math.abs(x * 16 + fx - px) + Math.abs(y * 16 + fy - py) < Math.abs(bx * 16 + fx - px) + Math.abs(by * 16 + fy - py)) { best = s; bx = x; by = y; } } if (best < need || led && best < old) { best = old; bx = ox; by = oy; } }
+    if (best < need && this.cam && this.cam.L === L) for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { tryAt(this.cam.mx + dx, this.cam.my + dy); if (best > n - 3) break; }
     if (best < need && (this.miss = (this.miss || 0) + 1) % 4 === 1) { for (let y = -4; y < b.h; y++) for (let x = -7; x < b.w; x++) tryAt(x, y); }
     if (best < need) return false;
     this.miss = 0;
-    this.cam = { L, mx: bx, my: by, px: bx * 16 + (hx & 15), py: by * 16 + (vy & 15) };
+    this.cam = { L, mx: bx, my: by, px: bx * 16 + (hx & 15), py: by * 16 + (vy & 15), hx, vy }; this.held = 0; this.stood = me;
     let h = L; const words = b.w * b.h; for (let i = 0; i < words; i++) h = (h * 31 + this.dv.getUint16(b.p + i * 2, true)) | 0;
     if (h !== this.key) { this.key = h; this.parse(L, b, T); this.version = (this.version || 0) + 1; }
     return true;
