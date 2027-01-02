@@ -9,5 +9,3 @@ export function blocks(m, W, H) {
   for (let i = 0; i < n; i++) { const c = cell[i], q = stone(i) ? last[c]++ : to[c]++, o = i * 32, b = list[c].b; for (let k = 0; k < 32; k++) out[q * 32 + k] = v[o + k]; cells[q] = at[i]; for (let k = o; k < o + 32; k += 8) for (let j = 0; j < 3; j++) { const t = v[k + j]; if (t < b[j]) b[j] = t; if (t > b[j + 3]) b[j + 3] = t; } }
   return { ...m, verts: out, floor: undefined, blocks: { list: list.filter(b => b.n), cells, W, H } };
 }
-// more pieces for a mesh, in the same picture
-export const join = (m, more) => { if (!more.length) return m; if (m.blocks) return { ...m, rest: m.rest?.length ? Float32Array.from([...m.rest, ...more]) : more }; const all = new Float32Array(m.verts.length + more.length); all.set(m.verts); all.set(more, m.verts.length); return { ...m, verts: all, count: all.length / 8 }; };

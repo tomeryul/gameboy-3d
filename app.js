@@ -1,7 +1,6 @@
 import { start } from './emu.js';
 import { World } from './world.js';
-import { Neighbours, part, banks } from './near.js';
-import { join } from './land.js';
+import { Neighbours } from './near.js';
 import { Renderer } from './render.js';
 import * as shelf from './save.js';
 import { controls } from './pad.js';
@@ -21,7 +20,7 @@ async function boot(bytes, rec, saves) {
   try {
     wake();
     const next = await start(rom, rec?.sav, audio ? audio.sampleRate : 48000), whole = !!rec?.state && !!next.setState(rec.state);
-    emu = next; world = new World(emu); near?.stop(); world.near = near = new Neighbours(rom); built = -1; miss = 99; begin(rec, saves || await shelf.list(id));
+    emu = next; world = new World(emu); near?.stop(gl); world.near = near = new Neighbours(rom); built = -1; miss = 99; begin(rec, saves || await shelf.list(id));
     if (!gl) try { gl = new Renderer($('gl')); } catch { want3d = false; $('t3').hidden = $('eyes').hidden = true; }
     let v = view; try { v = localStorage.getItem('view') || v; } catch {} setView(v);
     $('home').hidden = true; $('play').hidden = false; $('msg').textContent = ''; size();
@@ -135,18 +134,17 @@ function sound() {
   const s = new Int16Array(emu.memory.buffer, emu.abufptr(), n * 2), b = audio.createBuffer(2, n, audio.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = s[i * 2 + c] / 32768; }
   const q = audio.createBufferSource(); q.buffer = b; q.connect(audio.destination); if (playAt < audio.currentTime + .01 || playAt > audio.currentTime + .3) playAt = audio.currentTime + .06; const ahead = playAt - audio.currentTime > .12 ? 1.012 : 1; q.playbackRate.value = ahead; q.start(playAt); playAt += n / audio.sampleRate / ahead;
 }
-// the map on screen and the ones around it, each on its own land
-let near = null, land = null, laid = -1, stood = '', beside = [];
-function cut() {
-  const L = near?.list ?? []; laid = near?.version ?? -1;
-  // stepping over the border: the land next door may count its heights from elsewhere, and the camera must not notice
-  if (near && near.here !== stood) { const n = beside.find(n => n.key === near.here); if (n && gl.gy !== undefined) gl.gy -= n.up; stood = near.here; } beside = L; if (!L.length) { gl.setWorld({ ...land, lawn: [{ ...world.lawn(), dx: 0, dy: 0, dz: 0 }] }); gl.setNear([]); return; }
-  const own = near.owner(world); const mine = join(part(land, (x, z) => own(x, z) < 0), banks(world, L, own)); const sod = (l, i, dx, dy, dz, only) => ({ ...l, dx, dy, dz, only, mine: (x, z) => own(x, z) === i }); gl.setWorld({ ...mine, lawn: [sod(world.lawn(), -1, 0, 0, 0), ...L.map((n, i) => sod(n.o.lawn, i, n.dx, n.up, n.dy, n.o.ts === world.T.ts[1] ? 208 : 112))] }); gl.setNear(L.map((n, i) => ({ ...n, mesh: part(n.o.mesh, (x, z) => own(x, z) === i, n.dx, n.dy) })));
-}
+// the land around the player: near.js keeps it, and this tells it where the game is
+let near = null;
+// over a border the game counts its squares from another corner; whatever was measured in the old ones moves along
+function shift() { if (!near?.moved) return; const [x, y] = near.moved, L = world.cam.L; near.moved = null; for (const p of [level.was, lastCam]) if (p) { p.px -= x * 16; p.py -= y * 16; p.L = L; } if (course) course.o = [course.o[0] - x * 16, course.o[1] - y * 16]; if (due) { due.x -= x; due.y -= y; } wall = null; stuck = 0; }
 export function paint() {
   let mode = '2d', sp;
   if (want3d && gl) {
-    if (world.track()) { miss = 0; follow(); level(); if (built !== world.version) { near?.look(world); const old = near && !near.asked.has(near.here) ? world.take(near.kept.get(near.here)) : null; land = old ?? (world.raw = world.mesh()); if (!world.map.outdoor) world.raw = null; near?.look(world); cut(); built = world.version; } else if (near) { near.look(world); if (near.version !== laid) cut(); } } else miss++;
+    let ok = world.track();
+    // while the game itself is busy with the new map it shows nothing new: those few moments are not waited for
+    for (let n = 0; !ok && world.held && shown === '3d' && n < 4; n++) { emu.frame(keys); sound(); ok = world.track(); }
+    if (ok) { miss = 0; const fresh = built !== world.version; if (fresh) { built = world.version; if (world.map.outdoor) near.enter(world, gl); else { near.leave(); gl.setWorld(world.mesh()); } } shift(); follow(); level(); if (world.map.outdoor) near.step(world, gl); } else miss++;
     if (miss < 9 && world.cam && built === world.version && world.map) { sp = world.sprites(); const n = world.hud(hudBuf, sp.hud); menuOpen = n > 40 && world.menuCells > 12; if (n < 420 && gl.quads > 12) mode = '3d'; }
   }
   if (mode !== shown) { shown = mode; $('gl').hidden = $('hud').hidden = mode !== '3d'; $('flat').hidden = mode === '3d'; if (mode === '3d') size(); }
