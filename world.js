@@ -18,6 +18,8 @@ const mod = (a, n) => ((a % n) + n) % n;
 const PAD = 10;            // rings of border blocks drawn past the map's own margin
 const PRIMARY = 640;       // blocks in the primary tileset
 
+// places the game files as insides that lie under the open sky (snowfields, a roof garden, piers, decks), and two halls of ice and fire that are caves
+const OPEN = new Set([0x8fc7854, 0x906a094, 0x942cfb0, 0x8ed1c34, 0x8f9d880, 0x959c07c, 0x8fda48c, 0x8fda3ec, 0x8ecd264, 0x9713a08, 0x8ca5b6c, 0x91f1988, 0x8ec93bc, 0x9715310]), ROCKY = new Set([0x9072740, 0x9072c14]);
 export class World {
   constructor(emu) { this.emu = emu; this.at = null; this.map = null; this.key = ''; this.cam = null; }
 
@@ -140,11 +142,12 @@ export class World {
     // the maps around have been built ahead: then there is nothing to do but to step onto this one
     const e = this.near?.meet(this, L, b); if (e === 'soon') { this.map = { outdoor: true, pending: true, W: b.w + PAD * 2, H: b.h + PAD * 2, T, indoor: false }; this.map.sunny = this.underSky(); this.map.mood = this.mood(T); return; } if (e) { this.map = e.map; this.tops = e.tops; return; }
     T.cat ??= new Catalog(this, T);
-    if (!T.cat.s) {
-      try { const r = b.w * b.h < 6900 && readRoom(this, L, b, T, PAD); if (r && r.walls.length >= Math.min(4, r.cw * .4) && r.wh >= 16) { const mesh = buildRoom(r, T), lv = levels(r); if (mesh) { this.map = { room: true, indoor: true, raw: r, floorAt: (x, y) => lv.walk(x - r.x0, y - r.y0), T, W: r.W, H: r.H, comps: r.things, ready: mesh }; return; } } } catch (e) { console.warn(e); }
-      return this.parseRoom(L, b, T);
+    const inside = !T.cat.s || this.at?.hdr !== undefined && this.u8[this.ew + this.at.hdr + 23] === 8 && b.w * b.h < 1300 && !OPEN.has(L) && !ROCKY.has(L);
+    if (inside) {
+      try { const r = b.w * b.h < 6900 && readRoom(this, L, b, T, PAD); if (r && r.walls.length >= Math.min(4, r.cw * .4) && r.wh >= 16) { const mesh = buildRoom(r, T), lv = levels(r); if (mesh) { this.map = { room: true, mood: 'room', indoor: true, raw: r, floorAt: (x, y) => lv.walk(x - r.x0, y - r.y0), T, W: r.W, H: r.H, comps: r.things, ready: mesh }; return; } } } catch (e) { console.warn(e); }
+      if (!T.cat.s) this.parseRoom(L, b, T); if (!T.cat.s && this.map) this.map.mood ??= 'room'; if (!T.cat.s) return;
     }
-    try { this.map = { outdoor: true, ...survey(this, L, b, T, PAD) }; PLACES[T.L]?.shape?.(this.map, PAD + 7); this.map.sunny = this.underSky(); this.map.mood = this.mood(T); } catch (e) { console.warn(e); this.parseRoom(L, b, T); }
+    try { this.map = { outdoor: true, ...survey(this, L, b, T, PAD) }; PLACES[T.L]?.shape?.(this.map, PAD + 7); this.map.sunny = this.underSky(); this.map.mood = this.mood(T); if (this.map.mood === 'room') { let n = 0; const M = this.map; for (let y = PAD; y < M.H - PAD; y++) for (let x = PAD; x < M.W - PAD; x++) { const i = y * M.W + x; if (M.kind[i] === 9 || M.beh[i] >= 0x10 && M.beh[i] <= 0x1b) n++; } if (n > (M.H - PAD * 2) * (M.W - PAD * 2) * .12) this.map.mood = 'day'; } } catch (e) { console.warn(e); this.parseRoom(L, b, T); }
   }
   // the squares that the game itself calls a sign to read
   signs() { const out = new Set(), ev = this.dv.getUint32(this.ew + this.at.hdr + 4, true); if (!isRom(ev)) return out; const n = this.dv.getUint8(this.rom + ev - 0x08000000 + 3), p = this.r32(ev + 16); if (!n || n > 80 || !isRom(p)) return out; for (let i = 0; i < n; i++) if (this.dv.getUint8(this.rom + p - 0x08000000 + i * 12 + 5) < 5) out.add((this.r16(p + i * 12 + 2) + 7 + PAD) * this.map.W + this.r16(p + i * 12) + 7 + PAD); return out; }
@@ -154,9 +157,9 @@ export class World {
   wild() { return !!this.map.sunny && this.map.mood !== 'cave'; }
   mesh() { if (this.map.outdoor) this.map.signs = this.signs(); const m = this.map.room ? this.map.ready : this.map.outdoor ? this.made(build(this, this.map)) : this.meshRoom(); this.tops = this.map.outdoor ? this.skyline(m) : null; return m.crafted ? blocks(m, this.map.W, this.map.H) : m; }
   // the game says of every map what it is: towns, cities, roads and the sea lie under the open sky
-  underSky() { const h = this.at?.hdr; return h === undefined ? !this.T.cat?.s?.cave : [1, 2, 3, 6].includes(this.u8[this.ew + h + 23]); }
+  underSky() { const h = this.at?.hdr; return OPEN.has(this.cam?.L) || (h === undefined ? !this.T.cat?.s?.cave : [1, 2, 3, 6].includes(this.u8[this.ew + h + 23])); }
   // the air of a place: what the game says it is, and two places with a light all their own
-  mood(T) { if (PLACES[T?.L]) return 'craft'; const h = this.at?.hdr; if (h === undefined) return 'day'; const sec = this.u8[this.ew + h + 20], type = this.u8[this.ew + h + 23]; return sec === 0x5c && type < 4 ? 'haunted' : sec === 0x7e ? 'woods' : type === 4 ? 'cave' : type === 1 || type === 2 || this.map.sunny ? 'craft' : null; }
+  mood(T) { if (PLACES[T?.L] || OPEN.has(T?.L)) return 'craft'; if (ROCKY.has(T?.L)) return 'cave'; const h = this.at?.hdr; if (h === undefined) return 'day'; const sec = this.u8[this.ew + h + 20], type = this.u8[this.ew + h + 23]; return sec === 0x5c && type < 4 ? 'haunted' : sec === 0x7e ? 'woods' : type === 4 ? 'cave' : type === 8 || type === 9 ? 'room' : type === 1 || type === 2 || this.map.sunny ? 'craft' : null; }
   // the colours blades take from a picture, if it is a picture of grass
   sod(id, tall) { const T = this.T, p = Uint16Array.from(this.compose(T, id, [0, 1]), c => { const v = T.rgb[c], r = v & 31, e = v >> 5 & 31; return c && e > r + 4 && e < 28 ? c : 0; }); let g = 0; for (const c of p) { const v = T.rgb[c], e = v >> 5 & 31; if (c && e > (v & 31) + 5 && e >= (v >> 10 & 31) && e < 27) g++; } return g > (tall ? 60 : 150) ? p : null; }
   // where grass grows: every such square with its height and the picture under it; a picture keeps only the colours a blade may take

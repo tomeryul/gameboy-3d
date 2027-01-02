@@ -54,7 +54,7 @@ export class Kit {
 }
 
 // leaves over a clump of the crown; what is listed first is always drawn, the rest thins out with the distance
-function clump(k, [x, y, z], r, n, R, C, mid, { l = .135, w = .40, low = -.55, sq = .9 } = {}) {
+export function clump(k, [x, y, z], r, n, R, C, mid, { l = .135, w = .40, low = -.55, sq = .9 } = {}) {
   for (let i = 0; i < n; i++) { const a = R() * TAU, h = low + (1 - low) * (i + R()) / n, q = sqrt(max(0, 1 - h * h)), o = [cos(a) * q, h, sin(a) * q], rr = r * (.86 + R() * .2), p = [x + o[0] * rr, y + o[1] * rr * sq, z + o[2] * rr];
     const t = unit([o[0] + (R() - .5) * 1.3, o[1] * .7 + (R() - .5) * 1.1 - .18, o[2] + (R() - .5) * 1.3]), s = unit(cross(t, unit([o[0] + .3, o[1] + R() - .5, o[2] - .2]))), g = unit(sub(p, mid)), N = unit([o[0] * .55 + g[0] * .6, o[1] * .55 + g[1] * .6 + .1, o[2] * .55 + g[2] * .6]), up = (p[1] - mid[1]) * .35 + h * .35 + R() * .5;
     k.leaf(p, t, s, l * (.75 + R() * .5), l * w, N, C[max(0, min(C.length - 1, floor((up + .25) * C.length)))], .62 + .42 * step((h + .7) / 1.3) + R() * .1); }
@@ -122,7 +122,7 @@ function ways(w, m, mass) {
   // what people laid on the ground, or what fell on it: stone, boards, snow. It is found in the picture by quarters of a quarter
   // a deck is drawn over the water it crosses
   const pics = new Map(), pic = b => { if (!pics.has(b)) { let p = w.compose(T, b, [0, 1]); if (T.step === 24) { let wet = 0; for (const c of p) if (sort(T.rgb[c]) === 2) wet++; if (wet > 128) { const top = w.compose(T, b, [2]); let n = 0; for (const c of top) if (c) n++; if (n > 240) p = w.compose(T, b, [0, 1, 2]); } } pics.set(b, p); } return pics.get(b); };
-  const cold = /1628b4|e70aa4/.test(T.ts.map(v => v.toString(16)).join());      // the two sets of pictures that hold snow
+  const cold = /1628b4|e70aa4|3a8eb0|11d224/.test(T.ts.map(v => v.toString(16)).join());      // the sets of pictures that hold snow
   // even stripes of yellow and brown are boards, though their colours alone could be sand
   const planks = p => { const row = Array.from({ length: 16 }, () => [0, 0]), col = Array.from({ length: 16 }, () => [0, 0]), c = [0, 0, 0], at = []; let n = 0; for (let i = 0; i < 256; i++) { const q = T.rgb[p[i]], v = [q & 31, q >> 5 & 31, q >> 10 & 31]; if (v[0] < v[1] || v[1] <= v[2] + 2) continue; const l = v[0] + v[1] + v[2]; n++; at.push([i, l]); for (const o of [row[i >> 4], col[i & 15]]) { o[0] += l; o[1]++; } for (let k = 0; k < 3; k++) c[k] += v[k]; } if (n < 110) return null;
     const all = at.reduce((s, q) => s + q[1], 0) / n, beat = a => { let t = 0, d = 0, was = 0; for (const [s, k] of a) { if (k < 5) continue; const e = s / k - all; d += abs(e) * k / n; const now = e > 0 ? 1 : -1; if (was && now !== was) t++; was = now; } return t > 2 ? d : 0; }, a = beat(row), b = beat(col), rows = a > b, off = at.reduce((s, [i, l]) => { const o = rows ? row[i >> 4] : col[i & 15]; return s + abs(l - o[0] / o[1]); }, 0) / n;

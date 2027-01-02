@@ -50,6 +50,8 @@ export const MOODS = {
   craft: { ...MOOD, amb: [1.10, 1.06, 1.0], key: [.98, .96, .92], beam: .40, many: 220, low: [.86, .90, .74], top: [.46, .66, .80], haze: [1, .90, .62], ray: [1, .93, .66], dark: [1.0, 1.0, .98], light: [1.03, 1.01, .94], sat: -.17, warm: 1 },
   woods: { ...MOOD, amb: [.78, .98, .92], key: [.84, .88, .62], low: [.34, .52, .44], top: [.20, .36, .32], air: [0, 0, 0, 0], ray: [.85, 1, .55], beam: .20, dark: [.92, 1.0, .96], light: [.99, 1.03, .92], dust: [.72, 1, .45], many: 150, size: 90, night: .1 },
   haunted: { ...MOOD, amb: [.62, .48, 1.0], key: [.34, .30, .62], low: [.40, .24, .58], top: [.10, .06, .26], air: [0, 1, .55, .9], ray: [.62, .45, 1], beam: .22, dark: [.82, .74, 1.14], light: [1.0, .90, 1.10], dust: [.55, .90, 1], many: 260, size: 190, night: 1 },
+  // inside a house: warm, soft light from above and from one side
+  room: { ...MOOD, amb: [1.44, 1.37, 1.25], key: [.64, .58, .48], low: [.035, .032, .05], top: [.02, .02, .04], air: [0, 0, 0, 0], ray: [1, .86, .6], beam: .0, dark: [1.0, .98, 1.02], light: [1.02, 1.0, .95], dust: [1, .92, .7], many: 40, size: 60, night: .1, warm: 0, sat: .02, inside: 1 },
   cave: { ...MOOD, amb: [.62, .80, 1.12], key: [.42, .56, .78], low: [.05, .10, .18], top: [.02, .04, .09], air: [0, 0, 0, 0], ray: [.45, .80, 1], beam: .30, dark: [.70, .92, 1.16], light: [.82, .92, 1.02], dust: [.55, .88, 1], many: 280, size: 105, night: .5, murk: 1, den: 1, lantern: 1.1 },
 };
 export const SUN = (() => { const d = [-.62, .72, .34], l = Math.hypot(...d); return d.map(v => v / l); })();
@@ -60,7 +62,7 @@ export class Light {
   make(gl, compile, VS) {
     const prog = (v, f) => { const P = gl.createProgram(); gl.attachShader(P, compile(gl.VERTEX_SHADER, v)); gl.attachShader(P, compile(gl.FRAGMENT_SHADER, f)); gl.linkProgram(P); if (!gl.getProgramParameter(P, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(P)); const u = {}, n = gl.getProgramParameter(P, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(P, i); u[a.name] = gl.getUniformLocation(P, a.name); } return { P, u }; };
     this.cast = prog(VS, CAST_FS); this.sky = prog(VS2, SKY); this.ao = prog(VS2, AO); this.down = prog(VS2, DOWN); this.blur = prog(VS2, BLUR); this.end = prog(VS2, END); this.blade = prog(BLADE, BLADE_FS); this.dusty = prog(DUST, DUST_FS); this.none = gl.createVertexArray();
-    gl.useProgram(this.cast.P); gl.uniform1i(this.cast.u.bg, 0); gl.uniform1i(this.cast.u.atlas, 1); gl.uniform1i(this.cast.u.obj, 2);
+    gl.useProgram(this.cast.P); gl.uniform1i(this.cast.u.bg, 0); gl.uniform1i(this.cast.u.atlas, 1); gl.uniform1i(this.cast.u.obj, 2); gl.uniform3f(this.cast.u.eye, 0, -999, 0);
     this.map = gl.createTexture(); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.map); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SIZE, SIZE); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     this.mapF = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.mapF); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.map, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }

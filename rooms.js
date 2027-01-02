@@ -196,6 +196,8 @@ if (wall.length > 2) { const n = new Map(); let all = 0; for (let i = 0; i < N; 
   if (wh && walls.length) { const busy = shade.slice(); for (const t of [...things, ...known]) if (t.px) for (let k = 0; k < t.px.length; k++) if (t.px[k]) busy[(t.y + (k / t.w | 0)) * pw + t.x + k % t.w] = 1; bareWall(walls.map(s => [s.x, s.y]), p => busy[p] || own[p] === 3); }
   // a black edge above the wall is the dark around the room, not the wall
   if (wh) { let y = 0; const dark = y => { let n = 0; for (let x = 0; x < 16; x++) if (lum(rgb[wallPx[y * 16 + x]]) < 5) n++; return n > 11; }; while (y < wh >> 1 && dark(y)) y++; if (y && y < wh >> 1) { wallPx = wallPx.slice(); for (let k = 0; k < y; k++) wallPx.set(wallPx.slice(y * 16, y * 16 + 16), k * 16); } }
-  return { known, parts: rims, W, H, x0, y0, cw, ch, pw, ph, pic, own, kind, walls, halves, wallPx, wh, things, empty, hard, zones, id, at };
+  // basins: squares the game calls water
+  const wet = new Uint8Array(cw * ch), attr = m => { const k = m < 640 ? 0 : 1; return w.r32(w.r32(T.ts[k] + 20) + (k ? m - 640 : m) * 4) & 511; }; for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const b = empty[at(x, y)] ? 0 : attr(id[at(x, y)]); wet[y * cw + x] = b >= 0x10 && b <= 0x1b ? 1 : 0; }
+  return { wet, known, parts: rims, W, H, x0, y0, cw, ch, pw, ph, pic, own, kind, walls, halves, wallPx, wh, things, empty, hard, zones, id, at };
 }
 function inky(T, t) { for (let i = 0; i < 32; i++) if (T.tiles[t * 32 + i]) return true; return false; }
