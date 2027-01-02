@@ -1,6 +1,7 @@
 // WebGL2 renderer for the diorama. Colours come from the game's live palette, so night, fades and flashes carry over.
 import { Figures } from './figures.js';
 import { doll, known } from './doll.js';
+const TONES = [[126, 166, 82], [206, 190, 146], [222, 202, 152]];      // the grass, the paths and the sand of a place made by hand
 import { Light, SUN, MOODS } from './light.js';
 const VS = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec2 t; layout(location=2) in vec3 k; layout(location=3) in vec3 at;
@@ -11,20 +12,53 @@ void main(){ who=move.w>.5?fract(sin(dot(floor(at.xz-move.xz),vec2(12.9898,78.23
 const FS = `#version 300 es
 precision highp float; precision highp usampler2D; in vec3 at3; uniform vec4 hero; uniform vec3 from;
 centroid in vec2 uv; flat in float pal; in float sh; in float dist; flat in float al; out vec4 o;
-uniform usampler2D bg, atlas, obj; uniform sampler2D colors; uniform vec3 sky; uniform vec2 fog; uniform vec2 fade; uniform float base, veil; uniform vec3 tint; uniform vec3 sun; uniform vec4 day; uniform mat4 L; uniform highp sampler2DShadow shade; uniform sampler2D wet; uniform vec4 land; uniform float clock; uniform vec3 amb3, key3; flat in float who;
+uniform usampler2D bg, atlas, obj; uniform sampler2D colors; uniform vec3 sky; uniform vec2 fog; uniform vec2 fade; uniform float base, veil; uniform vec3 tint; uniform vec3 sun; uniform vec4 day; uniform mat4 L; uniform highp sampler2DShadow shade; uniform sampler2D wet; uniform vec4 land; uniform float clock; uniform vec3 amb3, key3; flat in float who; uniform sampler2D ways; uniform vec3 tones[3]; uniform float film;
 float lit(vec3 p,vec3 n){ vec4 q=L*vec4(p+n*.045,1.); vec3 u=q.xyz*.5+.5; if(any(lessThan(u.xy,vec2(0.)))||any(greaterThan(u.xy,vec2(1.)))) return 1.; float s=0.,g=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))*6.28; for(int i=0;i<8;i++){ float k=sqrt((float(i)+.5)/8.),w=g+float(i)*2.4; s+=texture(shade,vec3(u.xy+vec2(cos(w),sin(w))*k*.0016,u.z-.0006)); } vec2 e=abs(u.xy*2.-1.); return mix(s/8.,1.,smoothstep(.85,1.,max(e.x,e.y))); }
 float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float ns(vec2 p){ vec2 i=floor(p),q=fract(p); q=q*q*(3.-2.*q); return mix(mix(h2(i),h2(i+vec2(1,0)),q.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),q.x),q.y); }
 vec3 leaf(vec3 c){ float g=clamp((c.g-max(c.r,c.b*.9))*2.6,0.,1.); return mix(c,vec3(c.r*.92+c.g*.06,c.g*.93,c.b*.42),g*.85); }
 float wave(vec2 p){ return sin(p.x*2.1+clock*1.1)*.5+sin(p.y*2.9-clock*1.4+p.x*.8)*.35+sin((p.x+p.y)*5.3+clock*2.2)*.15; }
+float ns3(vec2 p){ return ns(p)*.55+ns(p*2.17+7.)*.28+ns(p*4.6+3.)*.17; }
+#if DAY
+// surfaces of the places that were designed by hand
+vec3 crafted(vec3 c,vec3 n,vec3 V,int stuff){
+  vec2 w=at3.xz; float spec=0.,thru=0.,wrap=0.; vec3 raw=c; c*=c; float shade1=sh;
+  if(pal>-6.){ vec4 m=texture(ways,(w-land.xy)/land.zw); float big=ns3(w*.23),mid=ns3(w*1.3+20.),fine=ns(w*11.),hair=ns(vec2(w.x*1.2+w.y*.5,w.y*1.1-w.x*.5)*vec2(23.,7.));
+    vec3 g=tones[0]*tones[0]; g=mix(g*vec3(.72,.80,.66),g*vec3(1.30,1.16,.80),smoothstep(.25,.75,big)); g*=.80+.28*mid+.26*(hair-.5)+.12*(fine-.5);
+    float e=(mid-.5)*.62+(fine-.5)*.22,a=max(m.r,m.g),p=smoothstep(.40,.58,a+e*.55); vec3 d=mix(tones[1],tones[2],m.g/(m.r+m.g+.001)); d*=d; d*=.80+.26*ns3(w*.9+5.)+.10*(fine-.5); d=mix(d*vec3(.80,.74,.62),d,smoothstep(.5,.85,a+e*.3));
+    vec2 q=w*5.3,ip=floor(q); float peb=1.; for(int k=0;k<4;k++){ vec2 o=ip+vec2(k&1,k>>1)-.5+.5; vec2 j=o+vec2(h2(o),h2(o+7.))*.9; float r=.10+.16*h2(o+3.); if(h2(o+11.)>.72) peb=min(peb,smoothstep(r*.7,r,length(q-j))); } d=mix(d*vec3(1.16,1.13,1.08),d,peb); d*=mix(.86,1.,peb);
+    float rim=p*(1.-p)*4.; c=mix(g,d,p); c*=1.-.22*rim*smoothstep(.0,.3,a);
+    float wetb=smoothstep(.10,.42,m.b+(mid-.5)*.2); c=mix(c,mix(vec3(.42,.34,.20),vec3(.16,.20,.15),smoothstep(.0,.35,-(at3.y-floor(at3.y+.3)))),wetb*.9);
+    float slope=1.-smoothstep(.72,.93,n.y); c=mix(c,vec3(.20,.125,.075)*(.7+.6*ns3(w*3.+at3.y*4.)),slope*(1.-wetb)); }
+  else if(pal<-7.5&&pal>-9.){ vec4 m=texture(ways,(w-land.xy)/land.zw); float e=.05,a=wave(w),near=1.-smoothstep(.45,.95,m.b); vec3 k=normalize(vec3((a-wave(w+vec2(e,0.)))*.55,1.,(a-wave(w+vec2(0.,e)))*.55)); float s=lit(at3,vec3(0.,1.,0.)),fr=.05+.95*pow(1.-max(dot(k,V),0.),4.); vec3 deep=mix(vec3(.03,.20,.34),vec3(.16,.50,.50),near),h=normalize(sun+V);
+    float net=abs(ns(w*2.3+vec2(clock*.16,clock*.05))-ns(w*2.3+vec2(4.-clock*.12,9.+clock*.09))); float c1=1.-smoothstep(.0,.07,net); float foam=smoothstep(.62,.80,near+.16*sin(near*22.-clock*1.3)+(ns(w*7.+clock*.2)-.5)*.35);
+    c=deep*(.5+.65*s)*key3+c1*vec3(.10,.17,.16)*(.4+.6*s)+mix(vec3(.55,.78,.95),vec3(.9,.95,.85),.3)*fr*.6*day.z+vec3(1.,.95,.8)*pow(max(dot(k,h),0.),260.)*2.5*s; c=mix(c,vec3(.82,.92,.88)*(.45+.55*s),foam*.75); return sqrt(max(c*mix(1.,day.y,.5),0.)); }
+  else if(stuff==7){ float y=uv.y>2.5?-1.:1.; vec2 a=vec2(uv.x,uv.y-(y<0.?4.:0.)); n=normalize(vec3(a.x,y*sqrt(max(0.,1.-dot(a,a))),a.y)); wrap=.35; c*=.74+.52*ns(vec2(at3.x+at3.y*.7,at3.z-at3.y*.6)*13.); thru=.32*pow(max(dot(-V,sun),0.),2.)+.06; c*=mix(vec3(.84,.96,.92),vec3(1.18,1.05,.80),who); }
+  else if(stuff==8){ float t=ns3(w*2.6+at3.y*3.1+uv.x),b=ns(vec2(at3.y*13.+t*4.,uv.x)),k=ns(w*17.+at3.y*13.); c*=.66+.46*t+.16*(b-.5)+.20*(k-.5); c*=mix(.72,1.08,smoothstep(-.3,.9,n.y)); c=mix(c,vec3(.16,.25,.07)*(.7+.6*k),smoothstep(.55,.95,n.y)*smoothstep(.42,.66,t)*.8); }
+  else if(stuff==1){ float l=fract(uv.y*4.2),t=ns3(uv*1.7+3.); c*=.93+.12*t; c*=mix(.72,1.,smoothstep(.0,.10,l)*smoothstep(1.,.95,l)); c*=1.-.10*ns(vec2(uv.x*9.,uv.y*.9)); }
+  else if(stuff==2){ float g=ns(vec2(uv.x*2.,uv.y*17.))*.6+ns(vec2(uv.x*5.,uv.y*43.))*.4; c*=.74+.46*g; }
+  else if(stuff==3){ vec2 q=vec2(uv.x*3.2,uv.y); float t=h2(vec2(floor(q.x+floor(q.y)*.5),floor(q.y))),x=fract(q.x+floor(q.y)*.5); c*=.80+.34*t; c*=mix(.70,1.,smoothstep(.0,.07,x)*smoothstep(1.,.93,x)); c*=.90+.18*ns3(uv*2.3); spec=.10; }
+  else if(stuff==4){ vec3 r=reflect(-V,n); float f=.08+.92*pow(1.-max(dot(n,V),0.),3.); vec3 in1=c*.55; c=mix(in1,vec3(.50,.72,.90)*day.z,.30+.5*f); float st=fract((uv.x+uv.y*.6)*1.1); c+=vec3(.30,.34,.34)*day.z*(smoothstep(.30,.33,st)*smoothstep(.52,.49,st)+.6*smoothstep(.58,.60,st)*smoothstep(.66,.64,st)); c+=vec3(1.,.62,.22)*(1.-smoothstep(.5,.85,day.y))*.9; spec=.5; }
+  else if(stuff==5){ vec2 q=uv*vec2(3.1,6.2); q.x+=.5*mod(floor(q.y),2.); vec2 f=fract(q); float j=smoothstep(.0,.09,f.x)*smoothstep(.0,.14,f.y); c*=mix(.58,.84+.34*h2(floor(q)),j)*(.9+.2*ns(uv*14.)); }
+  else if(stuff==6){ c*=.94+.10*ns3(uv*3.); spec=.35; }
+  else if(stuff==9){ float g=ns(vec2(uv.x*9.,uv.y*2.3)); c*=.60+.66*g; }
+  float s=lit(at3,n),cloud=mix(.62,1.,smoothstep(.34,.60,ns3(w*.085+vec2(clock*.006,clock*.004)))),d=dot(n,sun); s*=cloud; d=max((d+wrap)/(1.+wrap),0.)*s; float up=n.y*.5+.5;
+  vec3 amb=mix(vec3(.27,.25,.20),vec3(.30,.38,.47),up)*amb3,key=vec3(1.38,1.20,.88)*key3*day.y; if(stuff==1||stuff==6) amb*=1.42; c*=(amb+key*d)*mix(1.,shade1,.75)+key*vec3(.55,.75,.25)*thru*s; vec3 hh=normalize(sun+V); c+=key*pow(max(dot(n,hh),0.),42.)*spec*s; c+=c*pow(1.-max(dot(n,V),0.),3.)*.22*s; return sqrt(max(c*mix(2.1,1.,day.y),0.)); }
+#else
+vec3 crafted(vec3 c,vec3 n,vec3 V,int stuff){ float s=sh*(.74+.26*n.y+.10*n.z);
+  if(pal>-9.){ vec4 m=texture(ways,(at3.xz-land.xy)/land.zw); if(pal<-7.5) return vec3(.30,.60,.78)*tones[0].g/.65; float a=max(m.r,m.g); c=mix(c,mix(tones[1],tones[2],m.g/(m.r+m.g+.001)),smoothstep(.42,.56,a)); c=mix(c,tones[1]*vec3(.86,.80,.66),smoothstep(.2,.5,m.b)); c=mix(vec3(.50,.38,.28)*tones[0].g/.65,c,smoothstep(.72,.93,n.y)); return c*sh*(.9+.1*n.y); }
+  if(stuff==4) return mix(c,vec3(.8,.9,1.),.2)*s;
+  return c*s; }
+#endif
 float grid(){ ivec2 b=ivec2(gl_FragCoord.xy)&3; return (float((b.x*8+b.y*4+((b.x^b.y)&1)*2+(b.x&b.y&1)*7+((b.x>>1)^(b.y>>1))*3)%16)+.5)/16.; }
 void main(){
   if(pal<-1.5&&pal>-2.5){ o=vec4(0.,0.,0.,(1.-al)*(1.-clamp((dist-fog.x)/(fog.y-fog.x),0.,1.))); return; }
   // whatever stands between the camera and the character opens up around the character
   if(hero.w>0.){ vec3 ax=hero.xyz-from; float t=dot(at3-from,ax)/dot(ax,ax); if(t<.94&&at3.y>hero.y-.15){ float r=length(at3-from-ax*t)/(hero.w*max(t,.02)); if(r<1.){ if(grid()>smoothstep(.55,1.,r)*.95+.04) discard; } } }
-  if(veil>0.&&grid()<veil) discard;
+  bool made=pal<-4.5&&pal>-9.||pal<-32777.; int stuff=pal<-32777.?int(-pal-10.+.5)>>15:0; if(veil>0.&&grid()<veil) discard;
   ivec2 q=ivec2(floor(uv)); uint i; vec3 c; bool soft=false;
-  if(pal<-9.){ int k=int(-pal-10.+.5); c=vec3(float(k&31),float(k>>5&31),float(k>>10&31))/31.*tint; i=1u; }
+  if(made&&pal>-9.){ i=1u; c=tones[0]; }
+  else if(pal<-9.){ int k=int(-pal-10.+.5); c=vec3(float(k&31),float(k>>5&31),float(k>>10&31))/31.*tint; i=1u; }
   else { if(pal<-2.5) i=uint(uv.x+base+.5);
   else if(pal<-.5) i=texelFetch(atlas,q,0).r;
   else if(pal<15.5){ i=texelFetch(bg,q,0).r; if(i!=0u) i+=uint(pal)*16u; }
@@ -32,9 +66,10 @@ void main(){
   if(i==0u) discard;
   c=texelFetch(colors,ivec2(int(i),0),0).rgb;
   if(DAY>0&&pal>-.9){ vec2 p=uv-.5,f=fract(p); ivec2 z=ivec2(floor(p)),lo=ivec2(0),hi=ivec2(2047); if(pal>-.1){ lo=q/8*8; hi=lo+7; } f=smoothstep(0.,1.,f); vec3 t=vec3(0.); for(int k=0;k<4;k++){ ivec2 o=ivec2(k&1,k>>1),e=clamp(z+o,lo,hi); uint j=pal<-.1?texelFetch(atlas,e,0).r:pal<15.5?texelFetch(bg,e,0).r:texelFetch(obj,e,0).r; if(j!=0u&&pal>-.1) j+=uint(pal)*16u; vec3 g=j==0u?c:texelFetch(colors,ivec2(int(j),0),0).rgb; t+=g*(o.x==1?f.x:1.-f.x)*(o.y==1?f.y:1.-f.y); } c=t; }
+  if(DAY>0&&!made&&pal<.5&&film>0.){ const vec3 Y=vec3(.3,.59,.11); float g=clamp((c.g-max(c.r,c.b))*6.,0.,1.); c=mix(c,tones[0]/dot(tones[0],Y)*dot(c,Y)*.97,g*.8*film); }
   }
   if(DAY>0){
-    vec3 n=normalize(cross(dFdx(at3),dFdy(at3))),V=normalize(from-at3); if(dot(n,V)<0.) n=-n; bool sheet=pal<-3.5&&pal>-4.5,doll=pal<-9.||sheet; float round=doll?.45:1.;
+    vec3 n=normalize(cross(dFdx(at3),dFdy(at3))),V=normalize(from-at3); if(dot(n,V)<0.) n=-n; if(made){ o=vec4(mix(mix(crafted(c,n,V,stuff),sky,clamp((dist-fog.x)/(fog.y-fog.x),0.,1.)),vec3(fade.x),fade.y),1.); return; } bool sheet=pal<-3.5&&pal>-4.5,doll=pal<-9.||sheet; float round=doll?.45:1.;
     vec3 raw=c; c=pow(c,vec3(2.)); if(!doll) c=leaf(c); if(!doll&&c.g>c.r*1.05&&c.g>c.b*1.1&&who!=.5) c*=mix(vec3(.66,.92,1.45),vec3(1.28,1.05,.62),who); if(!doll&&n.y>.97&&c.g>c.r&&c.g>c.b){ vec2 gp=at3.xz-land.xy; float m=ns(gp*.45)*.6+ns(gp*1.7)*.4; c*=mix(vec3(.80,.86,.80),vec3(1.16,1.10,.96),m)*(.93+.14*ns(gp*vec2(19.,9.))); } float d=max(dot(n,sun),0.),s=lit(at3,n); d=mix(d*.9+.12,d,round)*s; if(sheet) d=.72*mix(.45,1.,s); float up=n.y*.5+.5;
     vec3 amb=mix(vec3(.30,.29,.28),vec3(.30,.37,.49),up)*amb3,key=vec3(1.22,1.07,.80)*key3*day.y;
     vec2 lp=at3.xz-land.xy; if(pal>-.9&&n.y>.97&&c.b>c.r&&lp.x>0.&&lp.y>0.&&lp.x<land.z&&lp.y<land.w&&texelFetch(wet,ivec2(lp),0).r>.9){
@@ -43,6 +78,7 @@ void main(){
     else { c*=(amb+key*d)*mix(1.,sh,.55); c+=pow(c,vec3(1.))*pow(1.-max(dot(n,V),0.),3.)*.18*s; }
     if(day.w>0.&&!doll&&abs(n.y)<.35&&raw.b>.62&&raw.g>.45&&raw.r<.62&&raw.b>raw.r+.2&&who==.5&&pal>-2.) c=mix(c,vec3(.55,.85,1.15),day.w*.85);
     c=sqrt(max(c,0.)); }
+  else if(made){ vec3 n=normalize(cross(dFdx(at3),dFdy(at3))); if(dot(n,from-at3)<0.) n=-n; c=crafted(c,n,vec3(0.),stuff); }
   else c*=sh;
   c=mix(c,sky,clamp((dist-fog.x)/(fog.y-fog.x),0.,1.));
   o=vec4(mix(c,vec3(fade.x),fade.y),1.-al);
@@ -57,8 +93,8 @@ export class Renderer {
     const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); return x; };
     // two ways to paint: plain for rooms and caves, and under the sun
     const make = d => { const P = gl.createProgram(); gl.attachShader(P, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(P, sh(gl.FRAGMENT_SHADER, FS.replace('precision', '#define DAY ' + d + '\nprecision'))); gl.linkProgram(P); gl.useProgram(P);
-      const u = Object.fromEntries(['M', 'eye', 'bg', 'atlas', 'obj', 'colors', 'sky', 'fog', 'fade', 'spin', 'hero', 'from', 'base', 'veil', 'tint', 'move', 'sun', 'day', 'L', 'shade', 'wet', 'land', 'clock', 'amb3', 'key3'].map(n => [n, gl.getUniformLocation(P, n)]));
-      ['bg', 'atlas', 'obj', 'colors', 'shade', 'wet'].forEach((n, i) => gl.uniform1i(u[n], i)); return { P, u }; }, ways = [make(0)]; try { ways[1] = make(1); } catch (e) { console.warn(e); }
+      const u = Object.fromEntries(['M', 'eye', 'bg', 'atlas', 'obj', 'colors', 'sky', 'fog', 'fade', 'spin', 'hero', 'from', 'base', 'veil', 'tint', 'move', 'sun', 'day', 'L', 'shade', 'wet', 'land', 'clock', 'amb3', 'key3', 'ways', 'tones', 'film'].map(n => [n, gl.getUniformLocation(P, n)]));
+      ['bg', 'atlas', 'obj', 'colors', 'shade', 'wet'].forEach((n, i) => gl.uniform1i(u[n], i)); gl.uniform1i(u.ways, 12); return { P, u }; }, ways = [make(0)]; try { ways[1] = make(1); } catch (e) { console.warn(e); }
     this.under = d => { Object.assign(this, ways[d]); this.light.at = this.u.land; }; Object.assign(this, ways[0]);
     const s = this.now = { sx: 1, sy: 0, mv: [0, 0, 0, 0], a: null }, o2 = gl.uniform2f.bind(gl), o4 = gl.uniform4f.bind(gl), ov = gl.bindVertexArray.bind(gl), de = gl.drawElements.bind(gl), di = gl.drawElementsInstanced.bind(gl); this.light = new Light(gl, sh, VS); let on = false; const dv = gl.deleteVertexArray.bind(gl); gl.deleteVertexArray = a => { const l = this.light.list; if (l.some(d => d.a === a)) this.light.list = l.filter(d => d.a !== a); dv(a); }; this.rec = v => on = v;
     gl.uniform2f = (l, x, y) => { if (on && l === this.u.spin) { s.sx = x; s.sy = y; } o2(l, x, y); }; gl.uniform4f = (l, ...v) => { if (on && l === this.u.move) s.mv = v; o4(l, ...v); }; gl.bindVertexArray = a => { s.a = a; ov(a); };
@@ -77,14 +113,14 @@ export class Renderer {
   }
   index(q) { if (q <= this.cap) return; const gl = this.gl; q = Math.ceil(q * 1.3) + 1024; const a = new Uint32Array(q * 6); for (let i = 0; i < q; i++) a.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, a, gl.STATIC_DRAW); this.cap = q; }
   drop(many) { const gl = this.gl; for (const g of many) { gl.deleteVertexArray(g.a); gl.deleteBuffer(g.b); gl.deleteBuffer(g.o); } }
-  stand(inst, dx = 0, dy = 0, dz = 0) { const gl = this.gl; return (inst || []).filter(g => g.verts.length && g.pos.length).map(g => { const { a, b } = this.vao(); gl.bufferData(gl.ARRAY_BUFFER, g.verts, gl.STATIC_DRAW); const o = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, o); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 12, 0); gl.vertexAttribDivisor(3, 1); this.index(g.verts.length / 32); return { a, b, o, quads: g.verts.length / 32, pos: dx || dy || dz ? g.pos.map((v, i) => v + [dx, dy, dz][i % 3]) : g.pos, spin: !!g.spin, old: g.old, base: g.base ?? g.verts.length / 32, leafy: !!g.base, buf: new Float32Array(g.pos.length), n: 0 }; }); }
+  stand(inst, dx = 0, dy = 0, dz = 0) { const gl = this.gl; return (inst || []).filter(g => g.verts.length && g.pos.length).map(g => { const { a, b } = this.vao(); gl.bufferData(gl.ARRAY_BUFFER, g.verts, gl.STATIC_DRAW); const o = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, o); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 12, 0); gl.vertexAttribDivisor(3, 1); this.index(g.verts.length / 32); return { a, b, o, quads: g.verts.length / 32, pos: dx || dy || dz ? g.pos.map((v, i) => v + [dx, dy, dz][i % 3]) : g.pos, spin: !!g.spin, old: g.old, base: g.base ?? g.verts.length / 32, leafy: !!g.base, lean: g.base + Math.round((g.verts.length / 32 - g.base) * (g.key?.[0] === 'c' ? .3 : 0)), buf: new Float32Array(g.pos.length), n: 0 }; }); }
   // the neighbouring maps: each has pictures and colours of its own
   setNear(list) {
-    const gl = this.gl; this.light.list = []; for (const n of this.beside) { this.drop(n.many); gl.deleteVertexArray(n.a); gl.deleteBuffer(n.b); gl.deleteTexture(n.wet.t); n.tx.forEach(t => gl.deleteTexture(t)); }
+    const gl = this.gl; this.light.list = []; for (const n of this.beside) { this.drop(n.many); gl.deleteVertexArray(n.a); gl.deleteBuffer(n.b); gl.deleteTexture(n.wet.t); if (n.ways) gl.deleteTexture(n.ways); n.tx.forEach(t => gl.deleteTexture(t)); }
     this.beside = list.map(({ mesh: m, o, dx, dy, up }) => {
       const { a, b } = this.vao(); gl.bufferData(gl.ARRAY_BUFFER, m.verts, gl.STATIC_DRAW); const quads = m.count / 4; this.index(quads); const t0 = this.tex(0, gl.R8UI, 256, 256), px = new Uint8Array(65536); this.unpack(o.tiles, 0, px); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 256, gl.RED_INTEGER, gl.UNSIGNED_BYTE, px);
       const t1 = this.tex(1, gl.R8UI, m.atlasW, m.rows); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.atlasW, m.rows, gl.RED_INTEGER, gl.UNSIGNED_BYTE, m.atlas); const t3 = this.tex(3, gl.RGBA8, 1024, 1);
-      return { a, b, quads, tx: [t0, t1, t3], col: new Uint8Array(4096).fill(255), rgb: o.rgb, ts: o.ts, wet: this.light.water(o), x0: dx, z0: dy, x1: dx + o.W, z1: dy + o.H, dx, dy: up, dz: dy, many: this.stand(m.inst, dx, up, dy) }; });
+      return { a, b, quads, tx: [t0, t1, t3], col: new Uint8Array(4096).fill(255), rgb: o.rgb, ts: o.ts, wet: this.light.water(o), ways: this.wayTex(m.ways), x0: dx, z0: dy, x1: dx + o.W, z1: dy + o.H, dx, dy: up, dz: dy, many: this.stand(m.inst, dx, up, dy) }; });
     this.bind(this.own); this.seen = null;
   }
   bind([bg, atlas, , colors]) { const gl = this.gl; this.bound = atlas; [[0, bg], [1, atlas], [3, colors]].forEach(([u, t]) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); }); }
@@ -92,8 +128,10 @@ export class Renderer {
     const gl = this.gl; gl.bindVertexArray(this.world.a); gl.bindBuffer(gl.ARRAY_BUFFER, this.world.b); gl.bufferData(gl.ARRAY_BUFFER, m.verts, gl.STATIC_DRAW); this.quads = m.count / 4; this.index(this.quads);
 gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.atlasW || 1024, Math.min(m.atlasW || 1024, m.rows || 16), gl.RED_INTEGER, gl.UNSIGNED_BYTE, m.atlas);
     // repeated objects: one mesh each, drawn at many places
-    this.light.list = []; this.light.lawn(m.lawn); this.drop(this.many); this.many = this.stand(m.inst); this.seen = null;
+    if (this.ways) gl.deleteTexture(this.ways); this.ways = this.wayTex(m.ways); this.light.list = []; this.light.lawn(m.lawn); this.drop(this.many); this.many = this.stand(m.inst); this.seen = null;
   }
+  paths(t) { if (!t) return; const gl = this.gl; gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, t); }
+  wayTex(m) { if (!m) return null; const gl = this.gl, t = gl.createTexture(); gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, m.W, m.H, 0, gl.RGBA, gl.UNSIGNED_BYTE, m.d); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; }
   unpack(src, off, out) { for (let t = 0; t < 1024; t++) { const X = (t & 31) * 8, Y = (t >> 5) * 8; for (let y = 0; y < 8; y++) { const d = (Y + y) * 256 + X, s = off + t * 32 + y * 4; for (let x = 0; x < 4; x++) { const b = src[s + x]; out[d + x * 2] = b & 15; out[d + x * 2 + 1] = b >> 4; } } } }
   draw(w, stand, pad) {
     const gl = this.gl, C = this.c, W = C.width, H = C.height, col = this.colors;
@@ -125,7 +163,7 @@ gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.atlasW
     const blank = sunny && !li.list.length && !this.twice;      // a new map: what stands on it is not known yet, so the picture is made twice and its shadows are there from the start
     if (sunny) { li.size(W, H); if (li.list.length) li.shadows(cx - sy * (fp ? 10 : 5), gy, cz - cy * (fp ? 10 : 5), 22, this.own); li.begin(); this.rec(true); } else { li.list = []; gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
     gl.viewport(0, 0, ...(sunny ? [li.W, li.H] : [W, H])); gl.clearColor(...sky, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); if (sunny) { this.rec(false); li.heaven(new Float32Array([...x, ...y, ...z]), [asp / f, 1 / f], glow, fade2, mood); this.rec(true); } gl.useProgram(this.P);
-    gl.uniform3f(this.u.sun, ...SUN); gl.uniform4f(this.u.day, 1, lamp, Math.min(1, bright * bright), mood?.night ?? 0); if (mood) { gl.uniform3f(this.u.amb3, ...fill); gl.uniform3f(this.u.key3, ...mood.key); } gl.uniformMatrix4fv(this.u.L, false, li.L); li.ground(w.map); gl.uniform1f(this.u.clock, performance.now() / 1000 % 9000);
+    gl.uniform3f(this.u.sun, ...SUN); gl.uniform4f(this.u.day, 1, lamp, Math.min(1, bright * bright), mood?.night ?? 0); if (mood) { gl.uniform3f(this.u.amb3, ...fill); gl.uniform3f(this.u.key3, ...mood.key); } gl.uniformMatrix4fv(this.u.L, false, li.L); li.ground(w.map); gl.uniform3fv(this.u.tones, TONES.flatMap(c => c.map((v, k) => v / 255 * glow[k]))); gl.uniform1f(this.u.film, mood?.warm ?? 0); this.paths(this.ways); gl.uniform1f(this.u.clock, performance.now() / 1000 % 9000);
     gl.uniformMatrix4fv(this.u.M, false, mul(Pm, V)); gl.uniform3fv(this.u.eye, eye); gl.uniform3fv(this.u.sky, sky); // the haze only softens the far end of the map: nothing within reach of the eye comes and goes with it
     const murk = sunny ? mood.murk : 0, f0 = (fp ? 24 : dist + 24) - 13 * murk, f1 = f0 + 42 - 14 * murk;      // in a cave the far end is lost in the dark
     gl.uniform2f(this.u.fog, f0, f1);
@@ -138,7 +176,7 @@ gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.atlasW
     const copies = many => { for (const g of many) { if (g.old && sunny) continue;      // tall grass stands there blade by blade
 
       if (here !== this.seen) { let n = 0; const rows = [[], [], [], []]; for (let i = 0; i < g.pos.length; i += 3) { const dx = g.pos[i] - eye[0], dz = g.pos[i + 2] - eye[2], along = -(dx * sy + dz * cy); if (along < -3 || dx * dx + dz * dz > reach * reach || Math.abs(dx * cy - dz * sy) > 5 + along * (fp ? 1.3 : .75) * Math.max(.55, asp)) continue; if (g.leafy) { const far = Math.hypot(dx, dz); rows[far < 9 ? 0 : far < 15 ? 1 : far < 24 ? 2 : 3].push(i); n++; continue; } g.buf[n * 3] = g.pos[i]; g.buf[n * 3 + 1] = g.pos[i + 1]; g.buf[n * 3 + 2] = g.pos[i + 2]; n++; } g.n = n; if (g.leafy) { let q = 0; for (const r of rows) for (const i of r) { g.buf[q++] = g.pos[i]; g.buf[q++] = g.pos[i + 1]; g.buf[q++] = g.pos[i + 2]; } g.rows = rows.map(r => r.length); } gl.bindBuffer(gl.ARRAY_BUFFER, g.o); gl.bufferData(gl.ARRAY_BUFFER, g.buf.subarray(0, n * 3), gl.DYNAMIC_DRAW); }
-      if (g.n) { gl.uniform2f(this.u.spin, g.spin ? cy : 1, g.spin ? sy : 0); gl.bindVertexArray(g.a); this.now.cut = g.base * 6; if (!full || !g.leafy) gl.drawElementsInstanced(gl.TRIANGLES, g.base * 6, gl.UNSIGNED_INT, 0, g.n);
+      if (g.n) { gl.uniform2f(this.u.spin, g.spin ? cy : 1, g.spin ? sy : 0); gl.bindVertexArray(g.a); this.now.cut = g.base * 6; if (!full || !g.leafy) gl.drawElementsInstanced(gl.TRIANGLES, (g.leafy ? g.lean : g.base) * 6, gl.UNSIGNED_INT, 0, g.n);
         else { li.list.push({ ...this.now, c: g.base * 6, n: g.n, at: this.bound }); this.rec(false); gl.bindBuffer(gl.ARRAY_BUFFER, g.o); let from = 0; g.rows.forEach((n, k) => { if (!n) return; gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 12, from * 12); gl.drawElementsInstanced(gl.TRIANGLES, (g.base + Math.round((g.quads - g.base) * [1, .6, .3, .1][k])) * 6, gl.UNSIGNED_INT, 0, n); from += n; }); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 12, 0); this.rec(!!sunny); } }
     } };
     copies(this.many);
@@ -148,10 +186,10 @@ gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.atlasW
       const gx = Math.max(n.x0 - eye[0], 0, eye[0] - n.x1), gz = Math.max(n.z0 - eye[2], 0, eye[2] - n.z1), ahead = Math.max(...[[n.x0, n.z0], [n.x1, n.z0], [n.x0, n.z1], [n.x1, n.z1]].map(([x, z]) => -((x - eye[0]) * sy + (z - eye[2]) * cy))); if (gx * gx + gz * gz > f1 * f1 || ahead < 0) continue;
       for (let i = 0; i < 208; i++) { const live = i < 112 || n.ts === w.map.T.ts[1]; for (let k = 0; k < 3; k++) n.col[i * 4 + k] = live ? col[i * 4 + k] : Math.min(255, (n.rgb[i] >> k * 5 & 31) * 8.226 * Math.min(1.1, a[k] / b[k])); }
       this.bind([n.tx[0], n.tx[1], null, n.tx[2]]); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1024, 1, gl.RGBA, gl.UNSIGNED_BYTE, n.col);
-      li.pool(n.wet, n.dx, n.dz); gl.uniform2f(this.u.spin, fp ? 2 : 1, 0); gl.uniform4f(this.u.move, n.dx, n.dy, n.dz, 0); gl.bindVertexArray(n.a); gl.drawElements(gl.TRIANGLES, n.quads * 6, gl.UNSIGNED_INT, 0); gl.uniform4f(this.u.move, n.dx, 0, n.dz, 1); copies(n.many); }
+      li.pool(n.wet, n.dx, n.dz); this.paths(n.ways); gl.uniform2f(this.u.spin, fp ? 2 : 1, 0); gl.uniform4f(this.u.move, n.dx, n.dy, n.dz, 0); gl.bindVertexArray(n.a); gl.drawElements(gl.TRIANGLES, n.quads * 6, gl.UNSIGNED_INT, 0); gl.uniform4f(this.u.move, n.dx, 0, n.dz, 1); copies(n.many); }
     if (this.beside.length) this.bind(this.own);
     this.seen = here; gl.uniform4f(this.u.move, 0, 0, 0, 0); gl.uniform2f(this.u.spin, 1, 0);
-    this.rec(false); const seenBy = { fade: fade2, mood: mood && { ...mood, amb: fill, beam: mood.beam * lamp },  M: mul(Pm, V), eye, sky, fog: [f0, f1], bright: lamp, on: sunny, cx: eye[0], cz: eye[2], sy, cy, hero: [cx, gy, cz - .5] }; this.light.grass(seenBy); gl.useProgram(this.P); this.rec(!!sunny);
+    this.rec(false); const seenBy = { fade: fade2, plot: this.ways ? [17, 17, w.map.W - 17, w.map.H - 17] : this.beside.filter(n => n.ways).map(n => [n.x0 + 17, n.z0 + 17, n.x1 - 17, n.z1 - 17])[0], turf: mood && [...TONES[0].map((v, k) => v * (1.04 + dim * .5) / 255 * glow[k]), .93 * (mood.warm || 0)], mood: mood && { ...mood, amb: fill, beam: mood.beam * lamp },  M: mul(Pm, V), eye, sky, fog: [f0, f1], bright: lamp, on: sunny, cx: eye[0], cz: eye[2], sy, cy, hero: [cx, gy, cz - .5] }; this.light.grass(seenBy); gl.useProgram(this.P); this.rec(!!sunny);
     // characters: upright cards that turn with the camera and show the side the camera sees
     let q = 0; const D = this.dyn, E = .02, one = w.reg(0) >> 6 & 1, cxs = w.cam.px / 16 + pad, czs = w.cam.py / 16 + pad;
     gl.uniform4f(this.u.hero, 0, 0, 0, 0); gl.uniform2f(this.u.spin, 1, 0);

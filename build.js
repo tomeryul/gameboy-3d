@@ -145,6 +145,7 @@ export function build(w, m) {
         if (r && dy && z - lo < .05) break; const P = dy < 0 ? [[x + 1, hi, y], [x, hi, y], [x, b0, y], [x + 1, b0, y]] : dy ? [[x, hi, y + 1], [x + 1, hi, y + 1], [x + 1, b0, y + 1], [x, b0, y + 1]] : dx > 0 ? [[x + 1, hi, y + 1], [x + 1, hi, y], [x + 1, b0, y], [x + 1, b0, y + 1]] : [[x, hi, y], [x, hi, y + 1], [x, b0, y + 1], [x, b0, y]]; quad(...P, tb, -1, sh); } }
   }
 
+  const floorEnd = v.length / 8;
   // --- small things -------------------------------------------------------------
   const crossed = (r, x, y, z, ww, hh, t = box(r)) => { for (const s of [1, -1]) quad([x - ww * .42, y + hh, z - s * ww * .3], [x + ww * .42, y + hh, z + s * ww * .3], [x + ww * .42, y, z + s * ww * .3], [x - ww * .42, y, z - s * ww * .3], t, -1, 1); };
   // a flat picture given real thickness; equal ones share a mesh
@@ -407,7 +408,7 @@ export function build(w, m) {
   }
   for (const g of m.great ?? []) { const grid = Array.from({ length: g.y1 - g.y0 + 3 }, (_, y) => Array.from({ length: 5 }, (_, x) => g.y0 + y < H ? id[(g.y0 + y) * W + g.x0 - 1 + x] : -1)); g.atlas = atlas; g.size = SIZE; stairway(g, picture(grid, [0, 1]), picture(grid, [2]), picture(grid, [0, 1, 2]), T.rgb, store, into(v)); }
   comps.forEach((c, k) => c.v1 = comps[k + 1]?.v0 ?? v.length); if (w.map?.sunny) inst.forEach((g, k) => { if (!/^(tree|made|round|rock)/.test(g.key) || !g.pos.length) return; const l = leafy(g.verts, atlas, SIZE, T.rgb, k + 1); if (l?.length) { const v = new Float32Array(g.verts.length + l.length); v.set(g.verts); v.set(l, g.verts.length); g.base = g.verts.length / 32; g.verts = v; } });
-  return { verts: new Float32Array(v), atlas, atlasW: SIZE, rows: Math.min(SIZE, used + 1), count: v.length / 8, inst };
+  return { verts: new Float32Array(v), atlas, atlasW: SIZE, rows: Math.min(SIZE, used + 1), count: v.length / 8, inst, floor: floorEnd };
 }
 
 // the row where the roof ends and the wall begins: the strongest change of colours from one band to the next
