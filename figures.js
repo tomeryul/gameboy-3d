@@ -1,4 +1,5 @@
-// Characters as solid figures: the front, back and side pictures of one pose are carved into a body that can be walked around.
+// Characters as the game draws them: the picture of one pose stands upright as a thin sheet. Statues and dolls that stand in
+// rooms are carved from their pictures into a body that can be walked around.
 // Local axes: x to the right as seen from the front, y up, z towards where the figure looks. 16 units of the picture = 1 square.
 export class Figures {
   constructor() { this.cache = new Map(); }
@@ -7,18 +8,13 @@ export class Figures {
   clean(p, w, h, lum) { const o = p.slice(), at = (x, y) => x >= 0 && y >= 0 && x < w && y < h ? p[y * w + x] : 0;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = at(x, y); if (!c || lum[c] > 24) continue; let sx = 0, sy = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!at(x + a, y + b)) { sx -= a; sy -= b; } if (!sx && !sy) continue; let best = 0; for (const [a, b] of [[sx, sy], [sx, 0], [0, sy], [2 * sx, 2 * sy]]) { if (!a && !b) continue; const k = at(x + a, y + b); if (k && lum[k] > 24) { best = k; break; } } if (best) o[y * w + x] = best; }
     return o; }
-  has(f, b, s, tag) { return this.cache.has(f.src + ',' + b.src + ',' + s.src + ',' + tag); }
-  get(u8, f, b, s, w, h, lum, tag) {
-    const key = f.src + ',' + b.src + ',' + s.src + ',' + tag; let m = this.cache.get(key); if (m) { this.cache.delete(key); this.cache.set(key, m); return m; }
-    m = this.carve(this.picture(u8, f.src, w, h, f.flip), this.picture(u8, b.src, w, h, b.flip), this.picture(u8, s.src, w, h, s.flip), w, h, lum); this.cache.set(key, m);
-    if (this.cache.size > 240) { const k = this.cache.keys().next().value; const old = this.cache.get(k); old.drop?.(); old.a = null; old.live = false; this.cache.delete(k); } return m;
-  }
   // a drawing as it is: one pose stands upright as a thin sheet, corners cut fine, every colour the game's own
   sheet(u8, f, w, h) { const key = 'sheet,' + f.src + ',' + f.flip; let m = this.cache.get(key); if (m) { this.cache.delete(key); this.cache.set(key, m); return m; }
     const P = this.fine(this.picture(u8, f.src, w, h, f.flip), w, h), W = w * 2, H = h * 2, v = []; let foot = 0; P.forEach((c, i) => { if (c) foot = (i / W | 0) + 1; }); const used = new Uint8Array(P.length);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = P[y * W + x]; if (!c || used[y * W + x]) continue; let e = x + 1; while (e < W && P[y * W + e] === c && !used[y * W + e]) e++; let b = y + 1; for (; b < H; b++) { let ok = true; for (let k = x; k < e && ok; k++) ok = P[b * W + k] === c && !used[b * W + k]; if (!ok) break; } for (let j = y; j < b; j++) used.fill(1, j * W + x, j * W + e);
       for (const [X, Y] of [[x, b], [e, b], [e, y], [x, y]]) v.push((X - W / 2) / 32, (foot - Y) / 32, 0, c, 0, -4, 1, 0); }
-    m = { verts: Float32Array.from(v), quads: v.length / 32, flat: true }; this.cache.set(key, m); return m; }
+    m = { verts: Float32Array.from(v), quads: v.length / 32 }; this.cache.set(key, m);
+    if (this.cache.size > 400) { const k = this.cache.keys().next().value, old = this.cache.get(k); old.drop?.(); old.a = null; this.cache.delete(k); } return m; }
   // the long dark lines inside a drawing are folds, not paint: they take the colour beside them, one shade darker (+16); small dark spots are eyes and stay
   folds(p, w, h, lum) { const o = p.slice(), seen = new Uint8Array(w * h); for (let i = 0; i < p.length; i++) { if (seen[i] || !p[i] || lum[p[i]] > 24) continue; const L = [i]; seen[i] = 1; for (let n = 0; n < L.length; n++) { const x = L[n] % w, y = L[n] / w | 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const X = x + a, Y = y + b, k = Y * w + X; if (X < 0 || Y < 0 || X >= w || Y >= h || seen[k] || !p[k] || lum[p[k]] > 24) continue; seen[k] = 1; L.push(k); } }
     if (L.length < 6) continue; for (const k of L) { const n = new Map(); let best = 0, m = 0; for (const [a, b, q] of [[1, 0, 2], [-1, 0, 2], [0, 1, 2], [0, -1, 2], [1, 1, 1], [-1, 1, 1], [1, -1, 1], [-1, -1, 1], [2, 0, 1], [-2, 0, 1], [0, 2, 1], [0, -2, 1]]) { const X = k % w + a, Y = (k / w | 0) + b, c = X >= 0 && Y >= 0 && X < w && Y < h ? p[Y * w + X] : 0; if (!c || lum[c] <= 24) continue; const v = (n.get(c) || 0) + q; n.set(c, v); if (v > m) { m = v; best = c; } } if (best) o[k] = best + 16; } } return o; }

@@ -1,12 +1,11 @@
 // WebGL2 renderer for the diorama. Colours come from the game's live palette, so night, fades and flashes carry over.
 import { Figures } from './figures.js';
-import { doll, known } from './doll.js';
 const TONES = [[126, 166, 82], [206, 190, 146], [222, 202, 152]];      // the grass, the paths and the sand of a place made by hand
 import { Light, SUN, MOODS } from './light.js';
 const VS = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec2 t; layout(location=2) in vec3 k; layout(location=3) in vec3 at;
-uniform mat4 M; uniform vec3 eye; uniform vec2 spin; uniform vec4 move; out vec3 at3; centroid out vec2 uv; flat out float pal; out float sh; out float dist; flat out float al; flat out float who;
-void main(){ who=move.w>.5?fract(sin(dot(floor(at.xz-move.xz),vec2(12.9898,78.233)))*43758.5453):.5; uv=t; pal=k.x; sh=k.y; al=k.z; vec2 r=spin.x>1.5?vec2(1.,0.):spin; vec3 q=vec3(p.x*r.x+p.z*r.y,p.y,p.z*r.x-p.x*r.y)+(move.w>.5?at:move.xyz); dist=length(q-eye); at3=q; gl_Position=M*vec4(q,1.);
+uniform mat4 M; uniform vec3 eye; uniform vec2 spin; uniform vec2 lean; uniform vec4 move; out vec3 at3; centroid out vec2 uv; flat out float pal; out float sh; out float dist; flat out float al; flat out float who;
+void main(){ who=move.w>.5?fract(sin(dot(floor(at.xz-move.xz),vec2(12.9898,78.233)))*43758.5453):.5; uv=t; pal=k.x; sh=k.y; al=k.z; vec2 r=spin.x>1.5?vec2(1.,0.):spin; float Y=p.y*(1.+lean.y), X=p.x+lean.x*Y; vec3 q=vec3(X*r.x+p.z*r.y,Y,p.z*r.x-X*r.y)+(move.w>.5?at:move.xyz); dist=length(q-eye); at3=q; gl_Position=M*vec4(q,1.);
   // walls of rooms only show the side that faces into the room: al = -(1+way*1000+place)
   if(al<-.5){ float c=-al-1., w=floor(c/1000.); c-=w*1000.; bool on=w<.5?eye.z>c:w<1.5?eye.z<c:w<2.5?eye.x>c:w<3.5?eye.x<c:spin.x>1.5; al=0.; if(!on) gl_Position=vec4(2.,2.,2.,1.); } }`;
 const FS = `#version 300 es
@@ -86,8 +85,6 @@ void main(){
   c=mix(c,sky,clamp((dist-fog.x)/(fog.y-fog.x),0.,1.));
   o=vec4(mix(c,vec3(fade.x),fade.y),1.-al);
 }`;
-// creatures among the other characters, by their numbers in the game's list
-const HERD = [[29], [33], [39, 40], [44], [66], [91], [98], [100], [102], [105, 106], [116], [132], [203], [206, 214], [218], [222], [225, 226], [229], [233], [236], [247], [302], [308], [310], [312], [314], [320], [342], [393], [401, 462], [488], [491], [507, 508]];
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
 
 export class Renderer {
@@ -96,7 +93,7 @@ export class Renderer {
     const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); return x; };
     // two ways to paint: plain for rooms and caves, and under the sun
     const make = d => { const P = gl.createProgram(); gl.attachShader(P, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(P, sh(gl.FRAGMENT_SHADER, FS.replace('precision', '#define DAY ' + d + '\nprecision'))); gl.linkProgram(P); gl.useProgram(P);
-      const u = Object.fromEntries(['M', 'eye', 'bg', 'atlas', 'obj', 'colors', 'sky', 'fog', 'fade', 'spin', 'hero', 'from', 'base', 'veil', 'tint', 'move', 'sun', 'day', 'L', 'shade', 'wet', 'land', 'clock', 'amb3', 'key3', 'ways', 'tones', 'film'].map(n => [n, gl.getUniformLocation(P, n)]));
+      const u = Object.fromEntries(['M', 'eye', 'bg', 'atlas', 'obj', 'colors', 'sky', 'fog', 'fade', 'spin', 'lean', 'hero', 'from', 'base', 'veil', 'tint', 'move', 'sun', 'day', 'L', 'shade', 'wet', 'land', 'clock', 'amb3', 'key3', 'ways', 'tones', 'film'].map(n => [n, gl.getUniformLocation(P, n)]));
       ['bg', 'atlas', 'obj', 'colors', 'shade', 'wet'].forEach((n, i) => gl.uniform1i(u[n], i)); gl.uniform1i(u.ways, 12); return { P, u }; }, ways = [make(0)]; try { ways[1] = make(1); } catch (e) { console.warn(e); }
     this.under = d => { Object.assign(this, ways[d]); this.light.at = this.u.land; }; Object.assign(this, ways[0]);
     const s = this.now = { sx: 1, sy: 0, mv: [0, 0, 0, 0], a: null }, o2 = gl.uniform2f.bind(gl), o4 = gl.uniform4f.bind(gl), ov = gl.bindVertexArray.bind(gl), de = gl.drawElements.bind(gl), di = gl.drawElementsInstanced.bind(gl); this.light = new Light(gl, sh, VS); this.light.lands = (g, M, mv) => this.ground(g, M, mv, null, 0, true); let on = false; const dv = gl.deleteVertexArray.bind(gl); gl.deleteVertexArray = a => { const l = this.light.list; if (l.some(d => d.a === a)) this.light.list = l.filter(d => d.a !== a); dv(a); }; this.rec = v => on = v;
@@ -212,7 +209,7 @@ gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.atlasW
     gl.uniform4f(this.u.hero, 0, 0, 0, 0); gl.uniform2f(this.u.spin, 1, 0);
     const card = (P, uv, pal, sh, al) => { if (q >= 4000) return; for (let k = 0; k < 4; k++) D.set([...P[k], uv[k * 2], uv[k * 2 + 1], pal, sh, al], q * 32 + k * 8); q++; };
     const seen = Math.round(-yaw / (Math.PI / 2)), ANIM = [1, 3, 0, 2], WAYS = [2, 0, 3, 1];      // compass 0 north 1 east 2 south 3 west <-> the game's down, up, left, right
-    let touched = false; const solid = []; const unseen = [], folk = (w.folk ?? []).filter(p => { if (!p.far) return true; const x = cxs + (p.x + p.w / 2) / 16 - eye[0], z = czs + p.foot / 16 - eye[2], along = -(x * sy + z * cy); const yes = along > -1 && x * x + z * z < f1 * f1 && Math.abs(x * cy - z * sy) < 3 + along * (fp ? 1.3 : .75) * Math.max(.55, asp); if (!yes) unseen.push(p.id); return yes; }).map(p => { if (p.sided) { const f = p.see(0), b = p.see(1), s = p.see(2); if (f && b && s) { solid.push({ ...p, fig: this.figure(w, p, f, b, s) }); return p; } } const f = p.see(ANIM[((WAYS[p.dir] - seen) % 4 + 4) % 4]); if (f) { this.redraw(w.u8, f.src, p.tile, f.bytes); touched = true; } return { ...p, fx: f ? f.flip : p.fx }; });
+    let touched = false; const solid = []; const unseen = [], folk = (w.folk ?? []).filter(p => { if (!p.far) return true; const x = cxs + (p.x + p.w / 2) / 16 - eye[0], z = czs + p.foot / 16 - eye[2], along = -(x * sy + z * cy); const yes = along > -1 && x * x + z * z < f1 * f1 && Math.abs(x * cy - z * sy) < 3 + along * (fp ? 1.3 : .75) * Math.max(.55, asp); if (!yes) unseen.push(p.id); return yes; }).map(p => { if (p.sided) { const f = p.see(0), b = p.see(1), s = p.see(2); if (f && b && s) { solid.push({ ...p }); return p; } } const f = p.see(ANIM[((WAYS[p.dir] - seen) % 4 + 4) % 4]); if (f) { this.redraw(w.u8, f.src, p.tile, f.bytes); touched = true; } return { ...p, fx: f ? f.flip : p.fx }; });
     if (touched) { gl.activeTexture(gl.TEXTURE2); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 256, gl.RED_INTEGER, gl.UNSIGNED_BYTE, this.tiles[1]); }
     const near2 = s => (s.x / 16) * sy + (s.foot / 16) * cy; folk.sort((a, b) => near2(a) - near2(b)); const all = folk.filter(p => !solid.some(s => s.i === p.i)).concat(stand.filter(s => !(s.ghost && s.h <= 16 && !s.up && folk.some(p => !p.gone && !p.far && Math.abs(p.x + p.w / 2 - s.x - s.w / 2) < 9 && Math.abs(p.foot - s.foot) < 12))).sort((p, r) => r.ghost - p.ghost || p.i - r.i));
     // a soft shadow keeps everyone on the ground
@@ -236,28 +233,20 @@ gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.atlasW
     for (const s of solid) { const k = s.me || s.ride ? null : s.key; if (k === null) continue; const o = fade.get(k) ?? { a: fresh ? 1 : 0 }; o.off = s.gone ? (o.off ?? 9) + 1 : 0; if (o.off > 4) { o.a -= .1; if (o.a <= 0) o.a = 0; } else o.a = Math.min(1, o.a + .1); o.s = s; o.X = w.cam.px + s.x; o.Y = w.cam.py + s.y; o.F = w.cam.py + s.foot; o.t = this.tick; s.show = o.a; fade.set(k, o); }
     for (const k of unseen) fade.set(k, { a: 1, t: this.tick });
     for (const [k, o] of fade) if (o.t !== this.tick) { o.a -= .1; if (o.a <= 0 || !o.s) fade.delete(k); else solid.push({ ...o.s, x: o.X - w.cam.px, y: o.Y - w.cam.py, foot: o.F - w.cam.py, show: o.a }); }
-    for (const s of solid) { if (fp && (s.me || s.ride) || s.show <= 0) continue; const e = s.me || s.ride ? sway : [0, 0], x = cxs + (s.x + e[0] + s.w / 2) / 16, z = czs + (s.foot + e[1]) / 16 - .36, y = w.heightAt(x, z + .06) + (s.lift || 0) - (s.ride ? .18 : 0); if (fp && Math.hypot(x - eye[0], z - eye[2]) > 48) continue;
+    for (const s of solid) { if (fp && (s.me || s.ride) || s.show <= 0) continue; const e = s.me || s.ride ? sway : [0, 0], back = s.ride ? .08 : 0, x = cxs + (s.x + e[0] + s.w / 2) / 16 - sy * back, z = czs + (s.foot + e[1]) / 16 - .36 - cy * back, y = w.heightAt(x, z + .06) + (s.lift || 0) - (s.ride ? .18 : 0); if (fp && Math.hypot(x - eye[0], z - eye[2]) > 48) continue;
       const want = (s.me || s.ride) && this.gait !== null ? this.gait : [0, Math.PI, -Math.PI / 2, Math.PI / 2][s.dir], o = this.poses.get(s.key ?? s.id ?? s.i) ?? { a: want }; const gap = Math.atan2(Math.sin(want - o.a), Math.cos(want - o.a)); o.a = Math.abs(gap) < .02 || Math.abs(x - (o.x ?? x)) + Math.abs(z - (o.z ?? z)) > 2 ? want : o.a + gap * .34; o.x = x; o.z = z; this.poses.set(s.key ?? s.id ?? s.i, o);
-      let m = s.fig, turn = o.a; if (m.flat) { const to = Math.atan2(eye[0] - x, eye[2] - z), k = (o.a - to) / (Math.PI / 2), d = Math.abs(Math.atan2(Math.sin((k - (o.k ?? 99)) * Math.PI / 2), Math.cos((k - (o.k ?? 99)) * Math.PI / 2))); if (o.k === undefined || d > .9) o.k = Math.round(k) & 3; const pic = s.see([0, 3, 1, 2][o.k]) ?? s.see(0); m = this.figures.sheet(w.u8, pic, s.w, s.h); turn = yaw; }
+      // everyone is shown as the game draws them: one upright picture, chosen by the side it is seen from
+      const to = Math.atan2(eye[0] - x, eye[2] - z), k = (o.a - to) / (Math.PI / 2), d = Math.abs(Math.atan2(Math.sin((k - (o.k ?? 99)) * Math.PI / 2), Math.cos((k - (o.k ?? 99)) * Math.PI / 2))); if (o.k === undefined || d > .9) o.k = Math.round(k) & 3; const pic = s.see([0, 3, 1, 2][o.k]) ?? s.see(0), m = this.figures.sheet(w.u8, pic, s.w, s.h);
       if (!m.a) { const { a, b } = this.vao(); gl.bufferData(gl.ARRAY_BUFFER, m.verts, gl.STATIC_DRAW); m.a = a; m.b = b; m.drop = () => { gl.deleteVertexArray(a); gl.deleteBuffer(b); }; } this.index(m.quads);
-      gl.uniform2f(this.u.spin, Math.cos(turn), Math.sin(turn)); gl.uniform1f(this.u.base, 256 + s.pal * 16); gl.uniform1f(this.u.veil, 1 - (s.show ?? 1)); gl.bindVertexArray(m.a); gl.uniform4f(this.u.move, x, y, z, 0); gl.drawElements(gl.TRIANGLES, m.quads * 6, gl.UNSIGNED_INT, 0); }
-    gl.uniform2f(this.u.spin, 1, 0); gl.uniform1f(this.u.veil, 0); gl.uniform1f(this.u.base, 0);
+      // seen from above, whoever stands at the edge of the picture would lean outwards and look squat: they are kept upright and as tall as they are drawn
+      const ex = x - eye[0], ez = z - eye[2], deep = (-ex * sy - ez * cy) * cp + (eye[1] - y) * sp; gl.uniform2f(this.u.lean, deep > .5 ? Math.max(-.6, Math.min(.6, -(ex * cy - ez * sy) * sp / deep)) : 0, 1 / Math.max(.74, cp) - 1);
+      gl.uniform2f(this.u.spin, cy, sy); gl.uniform1f(this.u.base, 256 + s.pal * 16); gl.uniform1f(this.u.veil, 1 - (s.show ?? 1)); gl.bindVertexArray(m.a); gl.uniform4f(this.u.move, x, y, z, 0); gl.drawElements(gl.TRIANGLES, m.quads * 6, gl.UNSIGNED_INT, 0); }
+    gl.uniform2f(this.u.spin, 1, 0); gl.uniform2f(this.u.lean, 0, 0); gl.uniform1f(this.u.veil, 0); gl.uniform1f(this.u.base, 0);
     if (q) { this.index(q); gl.bindVertexArray(this.actors.a); gl.uniform4f(this.u.move, 0, 0, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, this.actors.b); gl.bufferData(gl.ARRAY_BUFFER, D.subarray(0, q * 32), gl.DYNAMIC_DRAW); gl.drawElements(gl.TRIANGLES, q * 6, gl.UNSIGNED_INT, 0); }
     this.rec(false); if (blank) { this.twice = true; this.draw(w, stand, pad); this.twice = false; return; }
     if (sunny) { li.dust(seenBy, mood); li.finish([n, far], [asp / f, 1 / f], fp ? [10, 30, 70] : ch ? [far3, 7, 26] : [far3, 5, 20], [1, .2 + mood.night * .3, fp ? .4 : .8, .28 + mood.night * .5], seenBy.mood, SUN[0] * cy - SUN[2] * sy < 0 ? 1 : -1); }
     gl.activeTexture(gl.TEXTURE0); gl.useProgram(this.P);
   }
-  // who this is, by the first picture of the set; people with a figure of their own do not need to be carved
-  who(w, p, f) { const at = f.first; this.names ??= new Map(); if (!this.names.has(at)) { let h = 7; for (let i = 0; i < f.bytes; i += 3) h = (Math.imul(h, 31) + w.u8[at + i]) | 0; this.names.set(at, (h >>> 0).toString(36)); } return known(this.names.get(at)); }
-  // the creatures that walk along, by the game's own list of them: they are shown as they are drawn, turned to whoever looks
-  drawn(w, f) { if (this.herd?.w !== w) { const all = new Set(), rom = v => v >>> 24 >= 8 && v >>> 24 < 10, add = at => { if (!rom(at) || (w.r32(at) & 0xffff) !== 0xffff) return; const im = w.r32(at + 28); if (rom(im)) all.add(w.rom + w.r32(im) - 0x08000000); };
-      for (let n = 0; n < 720; n++) add(0x0888c430 + n * 36); for (const [a, b = a] of HERD) for (let n = a; n <= b; n++) add(w.r32(0x095715b0 + n * 4)); this.herd = { w, all }; } return this.herd.all.has(f.first); }
-  figure(w, p, f, b, s) { if (!p.ride && this.drawn(w, f)) return { flat: true }; const n = p.h === 32 && p.w <= 32 && this.who(w, p, f); if (n) { const X = w.cam.px + p.x + p.w / 2 - 8, Y = w.cam.py + p.foot, go = (X & 15) || (Y & 15) || p.im > 2; return doll(n, go ? p.me ? this.trod / 32 % 1 : ((X + Y) / 32 % 1 + 1) % 1 : null); }
-    // what is black and what is not is decided once, in the best light seen so far, so that dusk and fades do not carve everyone again
-    const col = this.colors, base = (256 + p.pal * 16) * 4, now = Array.from({ length: 16 }, (_, i) => (col[base + i * 4] + col[base + i * 4 + 1] + col[base + i * 4 + 2]) / 8.226), top = Math.max(...now.slice(1)), kept = this.lums ??= new Map(), id = f.first + ',' + p.pal; let L = kept.get(id);
-    if (!L || top > L.top * 1.25) { L = { top, lum: now, tag: now.reduce((t, v, i) => v <= 24 ? t | 1 << i : t, 0) }; kept.set(id, L); }
-    // one new body a picture at most: the last one stands in meanwhile
-    const last = this.worn ??= new Map(), who = p.id ?? p.i; if (this.figures.has(f, b, s, L.tag) || this.carved !== this.tick || !last.get(who)?.live || last.get(who).of !== f.first) { if (!this.figures.has(f, b, s, L.tag)) this.carved = this.tick; const m = this.figures.get(w.u8, f, b, s, p.w, p.h, L.lum, L.tag); m.live = true; m.of = f.first; last.set(who, m); return m; } return last.get(who); }
   // put another picture of a character into our copy of the picture memory
   redraw(src, off, tile, bytes) { const out = this.tiles[1]; for (let t = 0; t < bytes / 32; t++) { const T = tile + t & 1023, X = (T & 31) * 8, Y = (T >> 5) * 8; for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) { const b = src[off + t * 32 + y * 4 + x], d = (Y + y) * 256 + X + x * 2; out[d] = b & 15; out[d + 1] = b >> 4; } } }
 }
