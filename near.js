@@ -38,7 +38,7 @@ export class Shelf {
   }
 }
 // all that is kept of a map once it is built: what is drawn, and what is asked about the ground later
-const ASKED = ['outdoor', 'W', 'H', 'h', 'ramp', 'slope', 'bladed', 'hard', 'beh', 'bridge', 'kind', 'id', 'sunny', 'mood', 'indoor'];
+const ASKED = ['outdoor', 'W', 'H', 'h', 'ramp', 'slope', 'bladed', 'hard', 'beh', 'bridge', 'decks', 'kind', 'id', 'sunny', 'mood', 'indoor'];
 export function pack(w, m, grid) {
   const T = w.T, mesh = { verts: m.verts, count: m.count, blocks: m.blocks, ways: m.ways && { d: m.ways.d, W: m.ways.W, H: m.ways.H }, atlas: m.atlas.slice(0, (m.atlasW || 1024) * (m.rows || 16)), atlasW: m.atlasW || 1024, rows: m.rows || 16, inst: (m.inst ?? []).map(g => ({ ...g, pos: Float32Array.from(g.pos) })) };
   return { mesh, map: Object.fromEntries(ASKED.map(k => [k, w.map[k]])), tops: w.tops, lawn: w.lawn(), grid, L: T.L, T: { ts: T.ts, tiles: T.tiles, rgb: T.rgb, step: T.step, meta: T.meta, L: T.L }, cave: !!T.cat?.s?.cave };
@@ -124,12 +124,12 @@ export class Neighbours {
     let up = 0, best = 0; for (const [d, c] of n) if (c > best) { best = c; up = d; } return q.up + up; }
   // whose square this is; where nothing is yet, the map that reaches there
   owner(x, y) { const X = Math.floor(x), Y = Math.floor(y); for (const p of this.pieces) if (p.ready && !p.veil && X >= p.x && Y >= p.y && X < p.x + p.W && Y < p.y + p.H && p.mask[(Y - p.y) * p.W + X - p.x]) return p; return null; }
-  height(x, y) { const p = this.owner(x, y) ?? (this.at.ready ? this.at : this.pieces.find(p => p.ready)); return p ? ground(p, x, y) + p.up : 0; }
+  height(x, y, e) { const p = this.owner(x, y) ?? (this.at.ready ? this.at : this.pieces.find(p => p.ready)); return p ? ground(p, x, y, e) + p.up : 0; }
   top(x, y) { const p = this.owner(x, y); return p?.e.tops ? p.e.tops[(Math.floor(y) - p.y) * p.W + Math.floor(x) - p.x] + p.up : -99; }
 }
 // the game numbers its towns before its roads: where both reach, the town goes on
 const rank = p => { const [g, m] = p.key.split('.').map(Number); return g * 256 + m || 0; };
-const ground = (p, x, y) => groundAt(p.e.map, x - p.x, y - p.y);
+const ground = (p, x, y, e) => groundAt(p.e.map, x - p.x, y - p.y, e);
 // where two maps do not agree on a height, a bank of earth closes the step between them
 export function banks(p, all) {
   const { W, H, mask } = p, v = [], EARTH = -10 - (17 | 11 << 5 | 9 << 10), rest = all.filter(q => q !== p && q.mask && p.x <= q.x + q.W && q.x <= p.x + W && p.y <= q.y + q.H && q.y <= p.y + H); if (!rest.length) return new Float32Array(0);

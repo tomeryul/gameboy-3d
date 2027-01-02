@@ -17,3 +17,5 @@ export const HOMES = {
     build(k) { k.shift = [E, 0, E]; pickets(k, [8.05, 4.72], [18.55, 4.72]); pickets(k, [18.55, -1.3], [18.55, 4.2]); plaque(k, 16.47, 10.62); notice(k, 19.5, 16.62); { const from = k.v.length; heal(k, 26.5, 5.45, 2.42); tuck(k, from, 7.15 + E, 4.08 + E, 0); } arena(k, 8.05, 9.85); green(k, 30.08, 10.75, 4.84, 2.68, { door: true, win: 2.5 }); green(k, 25.08, 18.9, 3.86, 2.82, { win: 1.45 }); green(k, 15.08, 22.9, 3.86, 2.82, { win: 1.45 }); shop(k, 34.07, 19.6, 2.86, 2.5); green(k, 29.08, 21.8, 4.84, 2.1, { rise: .95, win: 1.8 }); dome(k, 32, 24.45, 4.0, 2.5); store(k, 17.1, 30.85); k.shift = null; } }
 };
 for (const L in PLOTS) HOMES[L] ??= town(PLOTS[L]);
+// what the comparison of drawings did not find: towers that run over the edge of the map, and stone gateways
+for (const [L, t] of [[0x8fda94c, 'bluetower 4 0'], [0x9eab0d8, 'bluetower 55 -8'], [0x9fbfee0, 'shrine 10 3;shrine 87 5;shrine 31 6;shrine 102 7;shrine 119 7;shrine 43 8;shrine 11 12'], [0x8ca8c98, 'shrine 26 8;shrine 19 18;shrine 3 20'], [0x93cfef4, 'shrine 18 3;shrine 36 7;shrine 28 11']]) HOMES[L] = town(PLOTS[L] ? PLOTS[L] + ';' + t : t);

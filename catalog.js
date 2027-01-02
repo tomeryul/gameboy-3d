@@ -10,14 +10,14 @@ const GENERAL = {
   bend: [178, 179], stairs: [137, 145], face: 121, top: 113, bush: [343], base: [306, 307, 308], hedge: [], flower: [4], mini: [5],
 };
 const KANTO = { ...GENERAL, tree: { art: [[14, 15], [30, 31], [38, 39]], all: span('14,15,20-23,28-31,36-39') }, stairs: [145, 137], bush: [5], mini: [[19, 35]], hedge: span('317-319,325-327,333-335,343'), base: span('306-308,568-572') };
-const ORANGE = { ...GENERAL, plain: span('1,8,9,16,17,42,77,85,189-191,195-199,203-213,216-221,224-229,230,231,269,276,277,285,293,294,336-338,344-346,352-354'), tree: { art: [[14, 15], [30, 31], [38, 39]], all: span('6,7,14,15,22,23,30,31,36-39') }, stairs: [137, 145], bush: [24], mini: [25, 183], flower: [5], base: span('96-100,306-308'),
+const ORANGE = { ...GENERAL, plain: span('1,8,9,16,17,42,77,85,189-191,195-199,203-213,216-221,224-229,230,231,269,276,277,285,293,294,336-338,344-346,352-354'), tree: { art: [[14, 15], [30, 31], [38, 39]], all: span('6,7,14,15,22,23,30,31,36-39') }, stairs: [137, 145, 161, 169], bush: [24], mini: [25, 183], flower: [5], base: span('96-100,306-308'),
   wet: span('264-267,272-275,280-283,388-391,396-401,408,409,416,417,606,607,614,615') };
 // Caves share one numbering on their secondary sheet, whatever the colour of the rock.
 const CAVE = { cave: true, plain: [641, 647], cliffN: span('648-650,669,670,672-674'), cliffW: [656, 710], cliffE: [658, 711], cliffS: span('651-653,659,661,664-668,707-709'), cliffTop: [657], rock: span('642,643,671,679,694,695'), bend: [659, 661, 667, 668], stairs: [644], face: 665, top: 657 };
 // What a secondary sheet adds to the shared one. massif: rock drawn as one solid lump. ground: a rare floor that trees stand on. flat: blocked but level, like a pool in a stadium.
 const EXTRA = {
   0x09e70aa4: { plain: [641, 648], cliffS: span('661-663'), cliffN: span('688-690'), face: 662, top: 641 },
-  0x08fbce4c: { massif: span('832-871,873-876') }, 0x09166cb0: { flat: [898] }, 0x08ff50e0: { ground: [649] },
+  0x08a50f94: { stairs: [787, 788, 796] }, 0x08fbce4c: { massif: span('832-871,873-876') }, 0x09166cb0: { flat: [898] }, 0x08ff50e0: { ground: [649] },
   // snow and sand terraces of the islands
   0x0911d224: { plain: [721], cliffN: span('712-717'), cliffW: [720, 723], cliffE: [722, 725], cliffS: span('728-733,736-738'), cliffTop: [718, 719, 726, 727], corner: [718, 719, 726, 727], top: 721, face: 729 },
   0x091628b4: { plain: [649], cliffN: span('640-645'), cliffW: [648, 651], cliffE: [650, 653], cliffS: span('656-663,670,671'), cliffTop: [646, 647, 654, 655, 676, 677], corner: [646, 647, 654, 655, 676, 677], top: 649, face: 657 },

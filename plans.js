@@ -1,7 +1,7 @@
 // Every kind of house in the towns, read off the game's own drawing: `at` says where in the game the drawing was measured.
 import { house, block, hills, lid, pane } from './housing.js';
 import { gym, hall, emporium, bazaar, canopy, fountain, garden, station, skyscraper, capsule, depot, tent, longhouse, museum, power, gatedome, bays, banner, shopdoor,  rail, awning, arch } from './works.js';
-import { pagoda, torii, stadium, scaffold, campTent, vault, sails, rotunda, villa, observatory, crystal, silo, dormer } from './sights.js';
+import { pagoda, torii, stadium, scaffold, campTent, vault, sails, rotunda, villa, observatory, crystal, silo, dormer, bluetower, shrine } from './sights.js';
 import { green, heal, shop, arena, store, write } from './halls.js';
 import { P, rgb, trough, facing, plate, post, gates, step } from './joinery.js';
 const grid = (xs, vs, w, h, n = 1, m = 1) => vs.flatMap(v => xs.map(x => [x, v, x + w, v + h, n, m]));
@@ -177,6 +177,8 @@ export const PLANS = {
   olive: { at: '#361', ...plum, y: [-.4, 1.8, 2.95], roof: { ...plum.roof, c: ['94905c', '747044'], tip: ['f0e8ac', 'd4cc8c', .2], edge: '4c4828' }, win: [[2.55, 2.05, 3.9, 2.55, 3, 1, 'f0f4f8']] },
   walnut: { at: '#362', ...plum, x: [.05, 3.95], y: [-.5, 1.8, 2.95], wall: ['e0c898', 'ccb484'], base: undefined, roof: { ...plum.roof, c: ['94704c', '74543c'], tip: ['dcbc94', 'c0a078', .2], w: .3, edge: '4c3424' }, posts: [[.5, .8, 'c8a058'], [2, 2.35, 'c8a058']], win: [[2.55, 2.1, 3.5, 2.55, 2]] },
   russet: { at: ['#368', '#369'], ...brick5, y: [.5, 2.8, 3.95], roof: { ...plum.roof, c: ['b86824', '94501a'], tip: ['f8b860', 'dc9844', .18], edge: '6c3c14' }, door: [1, 2, 'pane', '4c84c8'], win: [[2.55, 3.05, 3.9, 3.55, 3, 1, 'f0f4f8']] },
+  shrine: { make: shrine, x: [0, 3], y: [0, 2, 4], clear: [-.1, .1, .1, .05] },
+  bluetower: { make: bluetower, x: [0, 7], y: [0, 8, 14.95], clear: [-.9, -.1, .9, 1.05], base: 1 },
   crystal: { at: '#374', make: crystal, x: [.1, 8.9], y: [.5, 4, 12.9] },
   greyfront: { at: '#375', ...greyfront }, greyfront2: { at: '#376', ...greyfront, y: [-1, 1.6, 2.95], win: [[2.6, 2.1, 3.9, 2.6, 3, 1, 'f0f4f8']] },
   scarlet: { at: '#381', ...scarlet }, rotunda: { at: '#383', make: rotunda, x: [.1, 6.9], y: [-.2, 2, 4.9] },
