@@ -3,6 +3,7 @@
 
 import { craft } from './craft.js';
 import { PLACES } from './places.js';
+import { blocks } from './land.js';
 import { Catalog } from './catalog.js';
 import { survey, groundAt } from './survey.js';
 import { build } from './build.js';
@@ -145,9 +146,9 @@ export class World {
   signs() { const out = new Set(), ev = this.dv.getUint32(this.ew + this.at.hdr + 4, true); if (!isRom(ev)) return out; const n = this.dv.getUint8(this.rom + ev - 0x08000000 + 3), p = this.r32(ev + 16); if (!n || n > 80 || !isRom(p)) return out; for (let i = 0; i < n; i++) if (this.dv.getUint8(this.rom + p - 0x08000000 + i * 12 + 5) < 5) out.add((this.r16(p + i * 12 + 2) + 7 + PAD) * this.map.W + this.r16(p + i * 12) + 7 + PAD); return out; }
   // places that were designed by hand
   made(land) { const P = PLACES[this.T.L]; return P ? craft(this, this.map, land, P) : land; }
-  mesh() { if (this.map.outdoor) this.map.signs = this.signs(); const m = this.map.room ? this.map.ready : this.map.outdoor ? this.made(build(this, this.map)) : this.meshRoom(); this.tops = this.map.outdoor ? this.skyline(m) : null; return m; }
+  mesh() { if (this.map.outdoor) this.map.signs = this.signs(); const m = this.map.room ? this.map.ready : this.map.outdoor ? this.made(build(this, this.map)) : this.meshRoom(); this.tops = this.map.outdoor ? this.skyline(m) : null; return m.crafted ? blocks(m, this.map.W, this.map.H) : m; }
   // the same map may have been built already, while it was still the one next door
-  take(near) { if (!this.map?.outdoor || !near?.grid || near.ts !== this.T.ts[1] || near.W !== this.map.W || near.H !== this.map.H) return null; const b = this.backup(this.at.bak, this.T.L), g = near.grid; for (let i = 0; i < g.length; i++) if (((g[i] ^ this.dv.getUint16(b.p + i * 2, true)) & 0xfff) && !((g[i] & 1023) === 1023 && (this.dv.getUint16(b.p + i * 2, true) & 1023) === 1023)) return null; if (near.form) Object.assign(this.map, near.form); this.tops = this.skyline(near.mesh); return near.mesh; }
+  take(near) { if (!this.map?.outdoor || !near?.grid || near.ts !== this.T.ts[1] || near.W !== this.map.W || near.H !== this.map.H) return null; const b = this.backup(this.at.bak, this.T.L), g = near.grid; for (let i = 0; i < g.length; i++) if (((g[i] ^ this.dv.getUint16(b.p + i * 2, true)) & 0xfff) && !((g[i] & 1023) === 1023 && (this.dv.getUint16(b.p + i * 2, true) & 1023) === 1023)) return null; if (near.form) Object.assign(this.map, near.form); this.tops = near.tops ?? this.skyline(near.mesh); return near.mesh; }
   // the game says of every map what it is: towns, cities, roads and the sea lie under the open sky
   underSky() { const h = this.at?.hdr; return h === undefined ? !this.T.cat?.s?.cave : [1, 2, 3, 6].includes(this.u8[this.ew + h + 23]); }
   // the air of a place: what the game says it is, and two places with a light all their own

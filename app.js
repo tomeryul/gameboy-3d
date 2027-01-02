@@ -1,6 +1,7 @@
 import { start } from './emu.js';
 import { World } from './world.js';
 import { Neighbours, part, banks } from './near.js';
+import { join } from './land.js';
 import { Renderer } from './render.js';
 import * as shelf from './save.js';
 import { controls } from './pad.js';
@@ -50,7 +51,8 @@ let last = 0, acc = 0, playAt = 0;
 function tick(now) {
   requestAnimationFrame(tick); const dt = Math.max(0, Math.min(100, now - last)); last = now; if (paused) return; glance(dt);
   // in fast play a new direction starts at normal speed, so a tap is still one step
-  const pace = now - pressed < 220 ? 1 : speed; acc += dt * FPS / 1000 * pace; let n = Math.min(Math.floor(acc), 4 * pace); acc -= Math.floor(acc); if (!n) return;
+  const pace = now - pressed < 220 ? 1 : speed; const beat = dt * FPS / 1000, even = Math.round(beat * 2) / 2; acc += (even && Math.abs(beat - even) < .12 ? even : beat) * pace;      // a screen shows pictures at even times, whatever the clock says: one step for each, never none and then two
+  let n = Math.min(Math.floor(acc), 4 * pace); acc -= Math.floor(acc); if (!n) return;
   for (; n > 0; n--) { emu.frame(steer(keys | brief)); brief = 0; sound(); }
   paint(); if (shown === '3d' && gl.sunny) gl.light.ease(now);
 }
@@ -131,7 +133,7 @@ function follow() {
 function sound() {
   const n = emu.audio(4096); if (!audio || muted || speed > 1 || n < 32 || audio.state !== 'running') return;
   const s = new Int16Array(emu.memory.buffer, emu.abufptr(), n * 2), b = audio.createBuffer(2, n, audio.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = s[i * 2 + c] / 32768; }
-  const q = audio.createBufferSource(); q.buffer = b; q.connect(audio.destination); if (playAt < audio.currentTime + .01 || playAt > audio.currentTime + .3) playAt = audio.currentTime + .06; q.start(playAt); playAt += n / audio.sampleRate;
+  const q = audio.createBufferSource(); q.buffer = b; q.connect(audio.destination); if (playAt < audio.currentTime + .01 || playAt > audio.currentTime + .3) playAt = audio.currentTime + .06; const ahead = playAt - audio.currentTime > .12 ? 1.012 : 1; q.playbackRate.value = ahead; q.start(playAt); playAt += n / audio.sampleRate / ahead;
 }
 // the map on screen and the ones around it, each on its own land
 let near = null, land = null, laid = -1, stood = '', beside = [];
@@ -139,7 +141,7 @@ function cut() {
   const L = near?.list ?? []; laid = near?.version ?? -1;
   // stepping over the border: the land next door may count its heights from elsewhere, and the camera must not notice
   if (near && near.here !== stood) { const n = beside.find(n => n.key === near.here); if (n && gl.gy !== undefined) gl.gy -= n.up; stood = near.here; } beside = L; if (!L.length) { gl.setWorld({ ...land, lawn: [{ ...world.lawn(), dx: 0, dy: 0, dz: 0 }] }); gl.setNear([]); return; }
-  const own = near.owner(world); const mine = part(land, (x, z) => own(x, z) < 0), more = banks(world, L, own), all = new Float32Array(mine.verts.length + more.length); all.set(mine.verts); all.set(more, mine.verts.length); const sod = (l, i, dx, dy, dz, only) => ({ ...l, dx, dy, dz, only, mine: (x, z) => own(x, z) === i }); gl.setWorld({ ...mine, lawn: [sod(world.lawn(), -1, 0, 0, 0), ...L.map((n, i) => sod(n.o.lawn, i, n.dx, n.up, n.dy, n.o.ts === world.T.ts[1] ? 208 : 112))], verts: all, count: all.length / 8 }); gl.setNear(L.map((n, i) => ({ ...n, mesh: part(n.o.mesh, (x, z) => own(x, z) === i, n.dx, n.dy) })));
+  const own = near.owner(world); const mine = join(part(land, (x, z) => own(x, z) < 0), banks(world, L, own)); const sod = (l, i, dx, dy, dz, only) => ({ ...l, dx, dy, dz, only, mine: (x, z) => own(x, z) === i }); gl.setWorld({ ...mine, lawn: [sod(world.lawn(), -1, 0, 0, 0), ...L.map((n, i) => sod(n.o.lawn, i, n.dx, n.up, n.dy, n.o.ts === world.T.ts[1] ? 208 : 112))] }); gl.setNear(L.map((n, i) => ({ ...n, mesh: part(n.o.mesh, (x, z) => own(x, z) === i, n.dx, n.dy) })));
 }
 export function paint() {
   let mode = '2d', sp;

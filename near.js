@@ -2,6 +2,7 @@
 // are built ahead of time from the cartridge, in a worker, so that they stand where they belong before the player gets there.
 import { MEET } from './places.js';
 import { World, isRom } from './world.js';
+import { B } from './land.js';
 
 const M = 7, PAD = 10, GROUPS = 0x09e7b5f0, RAM = 0x40000, HDR = 0x30000;
 
@@ -31,7 +32,7 @@ export class Shelf {
     for (let y = 0; y < mh; y++) grid.set(own.subarray(y * mw, y * mw + mw), (y + M) * b.w + M);
     for (const q of around(this.r32, this.r8, hdr)) { const d = this.squares(w, this.r32(q.hdr)); for (let y = -M; y < mh + M; y++) for (let x = -M; x < mw + M + 1; x++) { if (x >= 0 && y >= 0 && x < mw && y < mh) continue; const X = x - q.dx, Y = y - q.dy; if (X >= 0 && Y >= 0 && X < q.w && Y < q.h) grid[(y + M) * b.w + x + M] = d[Y * q.w + X]; } }
     const T = w.T = Object.assign(w.tileset(L), { L }); w.parse(L, b, T); if (!w.map?.outdoor) return null;
-    const m = w.mesh(); return { mesh: { verts: m.verts, count: m.count, ways: m.ways && { d: m.ways.d, W: m.ways.W, H: m.ways.H }, atlas: m.atlas.slice(0, (m.atlasW || 1024) * (m.rows || 16)), atlasW: m.atlasW || 1024, rows: m.rows || 16, inst: (m.inst ?? []).map(g => ({ ...g, pos: Float32Array.from(g.pos) })) }, tiles: T.tiles, rgb: T.rgb, ts: T.ts[1], W: w.map.W, H: w.map.H, lie: lie(w), lawn: w.lawn(), beh: w.map.beh, kind: w.map.kind, grid: grid.slice(), form: form(w.map) };
+    const m = w.mesh(); return { mesh: { verts: m.verts, count: m.count, blocks: m.blocks, ways: m.ways && { d: m.ways.d, W: m.ways.W, H: m.ways.H }, atlas: m.atlas.slice(0, (m.atlasW || 1024) * (m.rows || 16)), atlasW: m.atlasW || 1024, rows: m.rows || 16, inst: (m.inst ?? []).map(g => ({ ...g, pos: Float32Array.from(g.pos) })) }, tiles: T.tiles, rgb: T.rgb, ts: T.ts[1], W: w.map.W, H: w.map.H, lie: lie(w), lawn: w.lawn(), beh: w.map.beh, kind: w.map.kind, grid: grid.slice(), form: form(w.map), tops: w.tops };
   }
 }
 // how high the ground lies on every square
@@ -76,7 +77,10 @@ export function banks(w, list, own) {
 }
 // the part of a mesh that lies on its owner's land
 export function part(mesh, mine, dx = 0, dz = 0) {
-  const v = mesh.verts, out = new Float32Array(v.length); let n = 0;
+  const v = mesh.verts, inst = (mesh.inst ?? []).map(g => { const pos = []; for (let i = 0; i < g.pos.length; i += 3) if (mine(g.pos[i] + dx, g.pos[i + 2] + dz)) pos.push(g.pos[i], g.pos[i + 1], g.pos[i + 2]); return { ...g, pos: Float32Array.from(pos) }; });
+  // whole blocks stay as they are; of a block that is shared out, the pieces on the own side are copied
+  if (mesh.blocks) { const { list, cells, W, H } = mesh.blocks, keep = [], bits = []; for (const b of list) { let yes = 0, no = 0; for (let z = b.cz; z < Math.min(H, b.cz + B); z++) for (let x = b.cx; x < Math.min(W, b.cx + B); x++) mine(x + .5 + dx, z + .5 + dz) ? yes++ : no++; if (!no) { keep.push(b); continue; } if (yes) for (let i = b.from; i < b.from + b.n; i++) if (mine(cells[i] % W + .5 + dx, Math.floor(cells[i] / W) + .5 + dz)) bits.push(i); } const rest = new Float32Array(bits.length * 32); bits.forEach((i, k) => rest.set(v.subarray(i * 32, i * 32 + 32), k * 32)); return { ...mesh, blocks: { ...mesh.blocks, list: keep }, rest, inst }; }
+  const out = new Float32Array(v.length); let n = 0;
   for (let i = 0; i < v.length; i += 32) { const x = (v[i] + v[i + 8] + v[i + 16] + v[i + 24]) / 4 + dx, z = (v[i + 2] + v[i + 10] + v[i + 18] + v[i + 26]) / 4 + dz; if (!mine(x, z)) continue; out.set(v.subarray(i, i + 32), n); n += 32; }
-  return { ...mesh, verts: out.subarray(0, n), count: n / 8, inst: (mesh.inst ?? []).map(g => { const pos = []; for (let i = 0; i < g.pos.length; i += 3) if (mine(g.pos[i] + dx, g.pos[i + 2] + dz)) pos.push(g.pos[i], g.pos[i + 1], g.pos[i + 2]); return { ...g, pos: Float32Array.from(pos) }; }) };
+  return { ...mesh, verts: out.subarray(0, n), count: n / 8, inst };
 }
