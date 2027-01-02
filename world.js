@@ -3,6 +3,7 @@
 
 import { craft } from './craft.js';
 import { PLACES } from './places.js';
+import { HOMES } from './homes.js';
 import { blocks } from './land.js';
 import { Catalog } from './catalog.js';
 import { survey, groundAt } from './survey.js';
@@ -145,7 +146,7 @@ export class World {
   // the squares that the game itself calls a sign to read
   signs() { const out = new Set(), ev = this.dv.getUint32(this.ew + this.at.hdr + 4, true); if (!isRom(ev)) return out; const n = this.dv.getUint8(this.rom + ev - 0x08000000 + 3), p = this.r32(ev + 16); if (!n || n > 80 || !isRom(p)) return out; for (let i = 0; i < n; i++) if (this.dv.getUint8(this.rom + p - 0x08000000 + i * 12 + 5) < 5) out.add((this.r16(p + i * 12 + 2) + 7 + PAD) * this.map.W + this.r16(p + i * 12) + 7 + PAD); return out; }
   // places that were designed by hand
-  made(land) { const P = PLACES[this.T.L]; return P || this.wild() ? craft((this.wilds = !P, this), this.map, land, P ?? null) : land; }
+  made(land) { const P = PLACES[this.T.L]; return P || this.wild() ? craft((this.wilds = !P, this.homes = HOMES, this), this.map, land, P ?? null) : land; }
   // everywhere else under the open sky, ground and plants are made the same way
   wild() { return !!this.map.sunny && this.map.mood !== 'cave'; }
   mesh() { if (this.map.outdoor) this.map.signs = this.signs(); const m = this.map.room ? this.map.ready : this.map.outdoor ? this.made(build(this, this.map)) : this.meshRoom(); this.tops = this.map.outdoor ? this.skyline(m) : null; return m.crafted ? blocks(m, this.map.W, this.map.H) : m; }
