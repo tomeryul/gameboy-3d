@@ -47,13 +47,16 @@ welcome();
 
 // --- main loop ------------------------------------------------------------------
 let last = 0, acc = 0, playAt = 0;
+// how smoothly it runs here: pictures a second, the longest wait, and how long the game and the drawing take. Shown in the menu and kept with the save
+const flow = { n: 0, t: 0, long: 0, late: 0, emu: 0, cpu: 0, out: null,
+  note(dt, a, b) { this.n++; this.t += dt; this.emu += a; this.cpu += b; if (dt > this.long) this.long = dt; if (dt > 34) this.late++; if (this.t < 10000) return; const l = gl?.light, r = v => Math.round(v * 10) / 10; this.out = { fps: r(this.n / this.t * 1000), long: Math.round(this.long), late: this.late, game: r(this.emu / this.n), paint: r(this.cpu / this.n), all: r(l?.cost || 0), step: l?.level > 3 ? 9 : l?.rung, size: [l?.W, l?.H, devicePixelRatio], speed, view, map: world?.cam?.L?.toString(16) }; this.n = this.t = this.long = this.late = this.emu = this.cpu = 0; } };
 function tick(now) {
   requestAnimationFrame(tick); const dt = Math.max(0, Math.min(100, now - last)); last = now; if (paused) return; glance(dt);
   // in fast play a new direction starts at normal speed, so a tap is still one step
   const pace = now - pressed < 220 ? 1 : speed; const beat = dt * FPS / 1000, even = Math.round(beat * 2) / 2; acc += (even && Math.abs(beat - even) < .12 ? even : beat) * pace;      // a screen shows pictures at even times, whatever the clock says: one step for each, never none and then two
   let n = Math.min(Math.floor(acc), 4 * pace); acc -= Math.floor(acc); if (!n) return;
-  for (; n > 0; n--) { emu.frame(steer(keys | brief)); brief = 0; sound(); }
-  paint(); if (shown === '3d' && gl.sunny) gl.light.ease(now);
+  const t0 = performance.now(); for (; n > 0; n--) { const k = steer(keys | brief); n > 1 ? emu.unseen(k) : emu.frame(k); brief = 0; sound(); if (n > 1 && performance.now() - t0 > 11) { n = 0; break; } }      // a device that falls behind plays a little slower; it does not stand still to catch up
+  const t1 = performance.now(); paint(); if (shown === '3d' && gl.sunny) gl.light.ease(now, t0); flow.note(dt, t1 - t0, performance.now() - t1);
 }
 // --- the arrows are relative to where the camera looks ----------------------------
 const WAY = [64, 16, 128, 32], Q = Math.PI / 2;                 // up, right, down, left on the pad = north, east, south, west
@@ -162,7 +165,7 @@ const ses = { slot: 'auto0', base: 0, asked: true, moved: false, fresh: false, h
 function begin(rec, saves) { Object.assign(ses, { slot: shelf.spare(saves), base: rec?.at || 0, asked: shelf.cloud.state !== 'wait', moved: false, fresh: false, here: performance.now(), there: performance.now(), sram: emu.getSave(), writing: false }); }
 const small = document.createElement('canvas'); small.width = 120; small.height = 80;
 function picture() { try { const c = document.createElement('canvas'), g = c.getContext('2d'), im = new ImageData(240, 160); c.width = 240; c.height = 160; im.data.set(new Uint8Array(emu.memory.buffer, emu.fbptr(), 153600)); for (let i = 3; i < 153600; i += 4) im.data[i] = 255; g.putImageData(im, 0, 0); small.getContext('2d').drawImage(c, 0, 0, 120, 80); return small.toDataURL('image/jpeg', .72); } catch { return ''; } }
-const record = slot => ({ game: id, slot, at: Date.now(), pic: picture(), sav: emu.getSave(), state: emu.getState() });
+const record = slot => ({ game: id, slot, at: Date.now(), pic: picture(), sav: emu.getSave(), state: emu.getState(), flow: flow.out });
 // force = also when no button was pressed since the last save
 async function keep(account, force) {
   if (!emu || !(force || ses.moved || account && ses.fresh)) return null; const now = performance.now(), rec = record(ses.slot);
@@ -178,6 +181,7 @@ const saved = ok => ok || shelf.cloud.state === 'on' ? 'נשמר' : shelf.cloud.
 let hush; function say(t, act) { const b = $('say'); clearTimeout(hush); b.textContent = t; b.hidden = false; b.disabled = !act; b.onclick = act || null; hush = setTimeout(() => b.hidden = true, act ? 20000 : 2200); }
 function status() {
   const c = shelf.cloud, acc = c.state === 'on' && !c.failed, last = Math.max(ses.base, acc && c.last || 0);
+  $('flow').textContent = flow.out ? `המהירות כאן: ${Math.round(flow.out.fps)} תמונות בשנייה` : '';
   $('where').textContent = acc ? 'המשחק נשמר לבד כל הזמן, במכשיר הזה וגם בחשבון Claude שלך.' + (c.last ? ' נשמר לאחרונה ' + when(last) + '.' : '')
     : ses.kept === false ? 'הדפדפן הזה לא מאפשר לשמור. כדאי להוריד קובץ שמירה לפני שסוגרים.' : c.state === 'wait' ? 'המשחק נשמר לבד במכשיר הזה. עוד מתחבר לשמירה בחשבון.' : 'המשחק נשמר לבד במכשיר הזה בלבד. כדאי להוריד קובץ שמירה מדי פעם.';
 }

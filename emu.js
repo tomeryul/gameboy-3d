@@ -11,7 +11,12 @@ export async function start(rom, sav, rate) {
   try { e._start(); } catch (x) { if (x.message !== 'exit') throw x; }
   const put = b => { const p = e.alloc(b.length); new Uint8Array(e.memory.buffer).set(b, p); return p; };
   const rc = e.boot(put(rom), rom.length, sav ? put(sav) : 0, sav ? sav.length : 0, rate); if (rc) throw Error('boot ' + rc);
+  // the game waits for the next picture by going round and round; the emulator can sleep through that, as mGBA does for this engine. Only where everything is exactly where it is expected
+  const at = e.mem(5), v = dv(), wait = [0x8ba3, 0x421d, 0xd0fc], word = o => rom[o] | rom[o + 1] << 8, sure = v.getInt32(at + 3304, true) === 0 && v.getUint32(at + 3308, true) === 0xffffffff && v.getInt32(at + 2056, true) === 0;
+  if (sure && wait.every((c, i) => word(0x492 + i * 2) === c)) v.setUint32(at + 3308, 0x08000492, true);
   return Object.assign(Object.create(e), {
+    // a step whose picture nobody will see
+    unseen(k) { if (sure) dv().setInt32(at + 2060, 1, true); e.frame(k); },
     getSave() { const p = e.alloc(4), n = e.save(p), at = dv().getUint32(p, true), out = new Uint8Array(e.memory.buffer).slice(at, at + n); e.release(at); e.release(p); return out; },
     getState() { const n = e.statesize(), p = e.alloc(n); e.savestate(p); const out = new Uint8Array(e.memory.buffer).slice(p, p + n); e.release(p); return out; },
     setState(b) { const p = put(b), ok = e.loadstate(p); e.release(p); return ok; } });

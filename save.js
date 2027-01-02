@@ -19,7 +19,7 @@ const text = b => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += 
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 export async function pack(r) {
   const gz = typeof CompressionStream !== 'undefined', p = async b => b ? text(gz ? await pipe(b, new CompressionStream('gzip')) : b) : '';
-  return { format: 'gameboy-3d-save', v: 1, gz, game: r.game, slot: r.slot, at: r.at, pic: r.pic || '', sum: r.state ? crc(r.state) : 0, state: await p(r.state), sav: await p(r.sav) };
+  return { format: 'gameboy-3d-save', v: 1, gz, game: r.game, slot: r.slot, at: r.at, pic: r.pic || '', flow: r.flow || null, sum: r.state ? crc(r.state) : 0, state: await p(r.state), sav: await p(r.sav) };
 }
 export async function unpack(d) {
   if (!d || d.format !== 'gameboy-3d-save' || typeof d.sav !== 'string') return null;
