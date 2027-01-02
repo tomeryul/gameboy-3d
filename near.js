@@ -1,6 +1,6 @@
 // The maps on the other side of the border. The game itself only keeps the one the player is in; here the towns and roads that touch it
 // are built ahead of time from the cartridge, in a worker, so that they stand where they belong before the player gets there.
-import { PALLET } from './pallet.js';
+import { MEET } from './places.js';
 import { World, isRom } from './world.js';
 
 const M = 7, PAD = 10, GROUPS = 0x09e7b5f0, RAM = 0x40000, HDR = 0x30000;
@@ -59,7 +59,7 @@ export class Neighbours {
       // (and most of all where one can walk across)
       const E = PAD + M, rim = q.dy === -q.h ? (x, y) => Math.abs(y - E + .5) < 2 : q.dx === -q.w ? (x, y) => Math.abs(x - E + .5) < 2 : q.dx === W - 2 * E - 1 ? (x, y) => Math.abs(x - q.dx - E + .5) < 2 : (x, y) => Math.abs(y - q.dy - E + .5) < 2, steps = (x, y) => !w.map.hard[y * W + x] && rim(x, y);
       const n = new Map(); for (let y = Math.max(PAD, PAD + q.dy); y < Math.min(H - PAD, q.dy + o.H - PAD); y++) for (let x = Math.max(PAD, PAD + q.dx); x < Math.min(W - PAD, q.dx + o.W - PAD); x++) { const d = Math.round((lay[y * W + x] - o.lie[(y - q.dy) * o.W + x - q.dx]) * 4) / 4; n.set(d, (n.get(d) || 0) + (steps(x, y) ? 40 : 1)); }
-      let up = 0, best = 0; for (const [d, c] of n) if (c > best) { best = c; up = d; } const meet = PALLET.meet[from + '>' + q.key]; if (meet !== undefined) up = meet; list.push({ ...q, up, o }); }
+      let up = 0, best = 0; for (const [d, c] of n) if (c > best) { best = c; up = d; } const meet = MEET[from + '>' + q.key]; if (meet !== undefined) up = meet; list.push({ ...q, up, o }); }
     const sum = L => L.map(n => n.key + n.dx + ',' + n.dy + ',' + n.up).join(); if (sum(list) !== sum(this.list) || this.cut !== w.version) { this.version++; } this.cut = w.version; this.list = list;
   }
   // every piece of land is drawn once: inside a map by that map, around them by the map on screen, and beyond that by the first neighbour that reaches there

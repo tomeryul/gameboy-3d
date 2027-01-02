@@ -28,8 +28,11 @@ vec3 crafted(vec3 c,vec3 n,vec3 V,int stuff){
     float e=(mid-.5)*.62+(fine-.5)*.22,a=max(m.r,m.g),p=smoothstep(.40,.58,a+e*.55); vec3 d=mix(tones[1],tones[2],m.g/(m.r+m.g+.001)); d*=d; d*=.80+.26*ns3(w*.9+5.)+.10*(fine-.5); d=mix(d*vec3(.80,.74,.62),d,smoothstep(.5,.85,a+e*.3));
     vec2 q=w*5.3,ip=floor(q); float peb=1.; for(int k=0;k<4;k++){ vec2 o=ip+vec2(k&1,k>>1)-.5+.5; vec2 j=o+vec2(h2(o),h2(o+7.))*.9; float r=.10+.16*h2(o+3.); if(h2(o+11.)>.72) peb=min(peb,smoothstep(r*.7,r,length(q-j))); } d=mix(d*vec3(1.16,1.13,1.08),d,peb); d*=mix(.86,1.,peb);
     float rim=p*(1.-p)*4.; c=mix(g,d,p); c*=1.-.22*rim*smoothstep(.0,.3,a);
+    if(m.a>.02){ float q=smoothstep(.36,.60,m.a+e*.5),v=ns3(w*.8),cr=abs(ns(w*1.9+v*2.)-ns(w*1.9+31.)); vec3 b=mix(vec3(.30,.19,.125),vec3(.50,.36,.26),v)*(.78+.3*mid+.16*(fine-.5)); b*=mix(.80,1.,smoothstep(.0,.035,cr)); vec2 fc=w*1.15+vec2(v*.7,-v*.5),fi=floor(fc),ff=fract(fc); b*=.90+.22*h2(fi+step(1.,ff.x+ff.y)*37.); b=mix(b,vec3(.20,.24,.08),smoothstep(.62,.78,ns3(w*.6+40.))*.45); c=mix(c,b,q); }
     float wetb=smoothstep(.10,.42,m.b+(mid-.5)*.2); c=mix(c,mix(vec3(.42,.34,.20),vec3(.16,.20,.15),smoothstep(.0,.35,-(at3.y-floor(at3.y+.3)))),wetb*.9);
     float slope=1.-smoothstep(.72,.93,n.y); c=mix(c,vec3(.20,.125,.075)*(.7+.6*ns3(w*3.+at3.y*4.)),slope*(1.-wetb)); }
+  else if(pal<-7.5&&pal>-9.&&uv.x>1.){ float s=lit(at3,vec3(0.,.8,.6)),side=at3.x+at3.z; if(uv.x>7.){ float f=ns(w*5.+vec2(0.,-clock*1.3))*.6+ns(w*11.-clock*.9)*.4; if(f<uv.y*.95+.12) discard; return sqrt(vec3(.80,.90,.92)*(.42+.6*s)*mix(.5,1.,day.y)*day.z); }
+    float a=ns(vec2(side*7.,uv.y*2.2-clock*2.4)),b=ns(vec2(side*17.,uv.y*4.-clock*3.3)),f=smoothstep(.35,.75,a*.6+b*.4+uv.y*.22); vec3 q=mix(vec3(.05,.30,.46),vec3(.80,.92,.95),f*.85+.06); return sqrt(q*(.40+.62*s)*mix(.5,1.,day.y)*day.z); }
   else if(pal<-7.5&&pal>-9.){ vec4 m=texture(ways,(w-land.xy)/land.zw); float e=.05,a=wave(w),near=1.-smoothstep(.45,.95,m.b); vec3 k=normalize(vec3((a-wave(w+vec2(e,0.)))*.55,1.,(a-wave(w+vec2(0.,e)))*.55)); float s=lit(at3,vec3(0.,1.,0.)),fr=.05+.95*pow(1.-max(dot(k,V),0.),4.); vec3 deep=mix(vec3(.03,.20,.34),vec3(.16,.50,.50),near),h=normalize(sun+V);
     float net=abs(ns(w*2.3+vec2(clock*.16,clock*.05))-ns(w*2.3+vec2(4.-clock*.12,9.+clock*.09))); float c1=1.-smoothstep(.0,.07,net); float foam=smoothstep(.62,.80,near+.16*sin(near*22.-clock*1.3)+(ns(w*7.+clock*.2)-.5)*.35);
     c=deep*(.5+.65*s)*key3+c1*vec3(.10,.17,.16)*(.4+.6*s)+mix(vec3(.55,.78,.95),vec3(.9,.95,.85),.3)*fr*.6*day.z+vec3(1.,.95,.8)*pow(max(dot(k,h),0.),260.)*2.5*s; c=mix(c,vec3(.82,.92,.88)*(.45+.55*s),foam*.75); return sqrt(max(c*mix(1.,day.y,.5),0.)); }
@@ -46,7 +49,7 @@ vec3 crafted(vec3 c,vec3 n,vec3 V,int stuff){
   vec3 amb=mix(vec3(.27,.25,.20),vec3(.30,.38,.47),up)*amb3,key=vec3(1.38,1.20,.88)*key3*day.y; if(stuff==1||stuff==6) amb*=1.42; c*=(amb+key*d)*mix(1.,shade1,.75)+key*vec3(.55,.75,.25)*thru*s; vec3 hh=normalize(sun+V); c+=key*pow(max(dot(n,hh),0.),42.)*spec*s; c+=c*pow(1.-max(dot(n,V),0.),3.)*.22*s; return sqrt(max(c*mix(2.1,1.,day.y),0.)); }
 #else
 vec3 crafted(vec3 c,vec3 n,vec3 V,int stuff){ float s=sh*(.74+.26*n.y+.10*n.z);
-  if(pal>-9.){ vec4 m=texture(ways,(at3.xz-land.xy)/land.zw); if(pal<-7.5) return vec3(.30,.60,.78)*tones[0].g/.65; float a=max(m.r,m.g); c=mix(c,mix(tones[1],tones[2],m.g/(m.r+m.g+.001)),smoothstep(.42,.56,a)); c=mix(c,tones[1]*vec3(.86,.80,.66),smoothstep(.2,.5,m.b)); c=mix(vec3(.50,.38,.28)*tones[0].g/.65,c,smoothstep(.72,.93,n.y)); return c*sh*(.9+.1*n.y); }
+  if(pal>-9.){ vec4 m=texture(ways,(at3.xz-land.xy)/land.zw); if(pal<-7.5) return (uv.x>1.?vec3(.62,.82,.9):vec3(.30,.60,.78))*tones[0].g/.65; float a=max(m.r,m.g); c=mix(c,mix(tones[1],tones[2],m.g/(m.r+m.g+.001)),smoothstep(.42,.56,a)); c=mix(c,vec3(.66,.52,.42)*tones[0].g/.65,smoothstep(.42,.56,m.a)); c=mix(c,tones[1]*vec3(.86,.80,.66),smoothstep(.2,.5,m.b)); c=mix(vec3(.50,.38,.28)*tones[0].g/.65,c,smoothstep(.72,.93,n.y)); return c*sh*(.9+.1*n.y); }
   if(stuff==4) return mix(c,vec3(.8,.9,1.),.2)*s;
   return c*s; }
 #endif
@@ -189,7 +192,7 @@ gl.activeTexture(gl.TEXTURE1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.atlasW
       li.pool(n.wet, n.dx, n.dz); this.paths(n.ways); gl.uniform2f(this.u.spin, fp ? 2 : 1, 0); gl.uniform4f(this.u.move, n.dx, n.dy, n.dz, 0); gl.bindVertexArray(n.a); gl.drawElements(gl.TRIANGLES, n.quads * 6, gl.UNSIGNED_INT, 0); gl.uniform4f(this.u.move, n.dx, 0, n.dz, 1); copies(n.many); }
     if (this.beside.length) this.bind(this.own);
     this.seen = here; gl.uniform4f(this.u.move, 0, 0, 0, 0); gl.uniform2f(this.u.spin, 1, 0);
-    this.rec(false); const seenBy = { fade: fade2, plot: this.ways ? [17, 17, w.map.W - 17, w.map.H - 17] : this.beside.filter(n => n.ways).map(n => [n.x0 + 17, n.z0 + 17, n.x1 - 17, n.z1 - 17])[0], turf: mood && [...TONES[0].map((v, k) => v * (1.04 + dim * .5) / 255 * glow[k]), .93 * (mood.warm || 0)], mood: mood && { ...mood, amb: fill, beam: mood.beam * lamp },  M: mul(Pm, V), eye, sky, fog: [f0, f1], bright: lamp, on: sunny, cx: eye[0], cz: eye[2], sy, cy, hero: [cx, gy, cz - .5] }; this.light.grass(seenBy); gl.useProgram(this.P); this.rec(!!sunny);
+    this.rec(false); const seenBy = { fade: fade2, turf: mood && [...TONES[0].map((v, k) => v * (1.04 + dim * .5) / 255 * glow[k]), .93 * (mood.warm || 0)], mood: mood && { ...mood, amb: fill, beam: mood.beam * lamp },  M: mul(Pm, V), eye, sky, fog: [f0, f1], bright: lamp, on: sunny, cx: eye[0], cz: eye[2], sy, cy, hero: [cx, gy, cz - .5] }; this.light.grass(seenBy); gl.useProgram(this.P); this.rec(!!sunny);
     // characters: upright cards that turn with the camera and show the side the camera sees
     let q = 0; const D = this.dyn, E = .02, one = w.reg(0) >> 6 & 1, cxs = w.cam.px / 16 + pad, czs = w.cam.py / 16 + pad;
     gl.uniform4f(this.u.hero, 0, 0, 0, 0); gl.uniform2f(this.u.spin, 1, 0);
