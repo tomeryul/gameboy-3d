@@ -68,7 +68,7 @@ function land(w, L, b, T, PAD, lump) {
     // blocks drawn only with this tree and floor are not something else
     const only = new Map(), pure = m => { if (!only.has(m)) { let t = 0, o = 0; for (let l = 0; l < 3; l++) for (let q = 0; q < 4; q++) { const e = w.entry(T, m, l, q) & 1023; if (!C.ink(e)) continue; if (mine.has(e) || C.tree.has(e)) t++; else if (l && !C.plain.has(e) && !paved.has(e)) o++; } only.set(m, t && o < 3 ? o ? 2 : 1 : 0); } return only.get(m); };
     for (let i = N - 1; i >= 0; i--) if (pure(id[i])) { if (pure(id[i]) === 2 && kind[i] === K.solid && i + W < N && kind[i + W] === K.solid && !tree[i + W] && over[i]) continue; tree[i] = 1; if (kind[i] === K.solid) kind[i] = K.floor; }
-    if (s.also) { const all = new Set(s.also); for (let i = 0; i < N; i++) if (all.has(id[i])) { tree[i] = 1; if (kind[i] === K.solid || kind[i] === K.cliff) kind[i] = K.floor; } }
+    if (s.also) { const all = new Set(s.also); for (let i = 0; i < N; i++) if (all.has(id[i])) { tree[i] = 1; if (kind[i] === K.solid || kind[i] === K.cliff || s.whole && kind[i] === K.fence) kind[i] = K.floor; } }
   });
 
   // the shadow and trunk row of a tree is part of the tree, on whatever ground it stands
