@@ -12,7 +12,7 @@ const step = v => { v = min(1, max(0, v)); return v * v * (3 - 2 * v); };
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = hypot(...a) || 1; return a.map(v => v / l); };
 
 // numbers in one growing block
-class Pool {
+export class Pool {
   constructor() { this.a = new Float32Array(1 << 20); this.length = 0; }
   push(a, b, c, d, e, f, g, h) { let n = this.length, v = this.a; if (n + 8 > v.length) { v = new Float32Array(v.length * 2); v.set(this.a); this.a = v; } v[n] = a; v[n + 1] = b; v[n + 2] = c; v[n + 3] = d; v[n + 4] = e; v[n + 5] = f; v[n + 6] = g; v[n + 7] = h; this.length = n + 8; }
 }

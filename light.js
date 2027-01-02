@@ -50,7 +50,7 @@ export const MOODS = {
   craft: { ...MOOD, amb: [1.10, 1.06, 1.0], key: [.98, .96, .92], beam: .40, many: 220, low: [.86, .90, .74], top: [.46, .66, .80], haze: [1, .90, .62], ray: [1, .93, .66], dark: [1.0, 1.0, .98], light: [1.03, 1.01, .94], sat: -.17, warm: 1 },
   woods: { ...MOOD, amb: [.78, .98, .92], key: [.84, .88, .62], low: [.34, .52, .44], top: [.20, .36, .32], air: [0, 0, 0, 0], ray: [.85, 1, .55], beam: .20, dark: [.92, 1.0, .96], light: [.99, 1.03, .92], dust: [.72, 1, .45], many: 150, size: 90, night: .1 },
   haunted: { ...MOOD, amb: [.62, .48, 1.0], key: [.34, .30, .62], low: [.40, .24, .58], top: [.10, .06, .26], air: [0, 1, .55, .9], ray: [.62, .45, 1], beam: .22, dark: [.82, .74, 1.14], light: [1.0, .90, 1.10], dust: [.55, .90, 1], many: 260, size: 190, night: 1 },
-  cave: { ...MOOD, amb: [.62, .80, 1.12], key: [.42, .56, .78], low: [.05, .10, .18], top: [.02, .04, .09], air: [0, 0, 0, 0], ray: [.45, .80, 1], beam: .30, dark: [.70, .92, 1.16], light: [.82, .92, 1.02], dust: [.55, .88, 1], many: 280, size: 105, night: .5, murk: 1 },
+  cave: { ...MOOD, amb: [.62, .80, 1.12], key: [.42, .56, .78], low: [.05, .10, .18], top: [.02, .04, .09], air: [0, 0, 0, 0], ray: [.45, .80, 1], beam: .30, dark: [.70, .92, 1.16], light: [.82, .92, 1.02], dust: [.55, .88, 1], many: 280, size: 105, night: .5, murk: 1, den: 1, lantern: 1.1 },
 };
 export const SUN = (() => { const d = [-.62, .72, .34], l = Math.hypot(...d); return d.map(v => v / l); })();
 const SIZE = 2048;
